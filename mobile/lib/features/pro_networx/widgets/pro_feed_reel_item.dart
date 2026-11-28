@@ -291,12 +291,14 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.black.withValues(alpha: 0.35),
+                  Colors.black.withValues(alpha: 0.55),
                   Colors.transparent,
                   Colors.transparent,
                   Colors.black.withValues(alpha: 0.75),
                 ],
-                stops: const [0, 0.18, 0.55, 1],
+                // The top fade covers the status bar and the floating
+                // menu / Post controls on bright video.
+                stops: const [0, 0.28, 0.55, 1],
               ),
             ),
           ),

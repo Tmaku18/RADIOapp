@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
 import '../core/navigation/app_routes.dart';
 import '../core/navigation/home_tab_intent.dart';
@@ -14,6 +16,7 @@ import '../features/competition/competition_screen.dart';
 import '../features/pro_networx/pro_networx_shell_screen.dart';
 import '../core/auth/auth_service.dart';
 import '../core/services/push_notification_service.dart';
+import '../core/services/audio_player_service.dart';
 import '../core/services/radio_background_sync_service.dart';
 import '../core/services/location_permission_service.dart';
 import '../core/services/app_tutorial_service.dart';
@@ -378,8 +381,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               // and there is only one PlayerScreen.
               const SizedBox.shrink(),
               _tabBuilt[2]
-                  ? aboveBar(
-                      SocialFeedScreen(
+                  ? _FeedAboveChrome(
+                      navHeight: navHeight,
+                      safeBottom: safeBottom,
+                      child: SocialFeedScreen(
                         onOpenNavDrawer: _openNavDrawer,
                         isActive: safeIndex == _tabFeed && !_sheetCovers,
                       ),
@@ -522,6 +527,49 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pads the reels feed so the caption and action rail sit above the bottom
+/// chrome. Other tabs keep [HomeScreen]'s shorter inset.
+///
+/// [NavigationBar] adds the home-indicator inset itself, on top of its 80px
+/// row. The radio mini player is another 66px, and it disappears when nothing
+/// is loaded.
+class _FeedAboveChrome extends StatelessWidget {
+  const _FeedAboveChrome({
+    required this.navHeight,
+    required this.safeBottom,
+    required this.child,
+  });
+
+  final double navHeight;
+
+  /// Home-indicator inset from above the scaffold. The body clears that
+  /// padding, so reading it here would be zero while the tab bar still
+  /// keeps the inset.
+  final double safeBottom;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final audio = AudioPlayerService().player;
+    return StreamBuilder<SequenceState?>(
+      stream: audio.sequenceStateStream,
+      initialData: audio.sequenceState,
+      builder: (context, snap) {
+        final media = snap.data?.currentSource?.tag;
+        final radioVisible = media is MediaItem;
+        final inset =
+            navHeight +
+            safeBottom +
+            (radioVisible ? DimensionTokens.radioBarHeight : 0);
+        return Padding(
+          padding: EdgeInsets.only(bottom: inset),
+          child: child,
+        );
+      },
     );
   }
 }

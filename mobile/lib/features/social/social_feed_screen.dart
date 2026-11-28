@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/models/pro_networx_models.dart';
 import '../../core/navigation/app_routes.dart';
@@ -132,37 +133,56 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The home Feed tab is edge to edge, like a reel. The Pro-Networx tab
+    // already has its own bar, so its controls stay just under that bar.
+    final immersive = !widget.embeddedInProShell;
+    final top = immersive ? MediaQuery.paddingOf(context).top + 8 : 10.0;
     final body = Stack(
       fit: StackFit.expand,
       children: [
         _buildBody(),
         Positioned(
-          top: 10,
+          top: top,
+          left: immersive ? 8 : null,
           right: 10,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.embeddedInProShell)
-                IconButton.filledTonal(
-                  tooltip: 'Refresh',
-                  icon: const Icon(Icons.refresh, size: 20),
-                  onPressed: _loading ? null : () => _load(refresh: true),
+          child: immersive
+              ? Row(
+                  children: [
+                    if (widget.onOpenNavDrawer != null)
+                      _OverlayIconButton(
+                        tooltip: 'Menu',
+                        icon: Icons.menu,
+                        onPressed: widget.onOpenNavDrawer,
+                      ),
+                    const Spacer(),
+                    _OverlayIconButton(
+                      tooltip: 'Refresh',
+                      icon: Icons.refresh,
+                      onPressed: _loading ? null : () => _load(refresh: true),
+                    ),
+                    const SizedBox(width: 6),
+                    _postButton(),
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'Refresh',
+                      icon: const Icon(Icons.refresh, size: 20),
+                      onPressed: _loading ? null : () => _load(refresh: true),
+                    ),
+                    const SizedBox(width: 6),
+                    _postButton(),
+                  ],
                 ),
-              const SizedBox(width: 6),
-              FilledButton.icon(
-                onPressed: _openProNetworxToPost,
-                icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-                label: const Text('Post'),
-              ),
-            ],
-          ),
         ),
         if (_loadingMore)
-          const Positioned(
-            top: 16,
+          Positioned(
+            top: top,
             left: 0,
             right: 0,
-            child: Center(
+            child: const Center(
               child: SizedBox(
                 width: 20,
                 height: 20,
@@ -173,34 +193,26 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
       ],
     );
 
-    if (widget.embeddedInProShell) {
-      return FeedMediaPlayback(active: widget.isActive, child: body);
-    }
+    final playback = FeedMediaPlayback(active: widget.isActive, child: body);
+    if (!immersive) return playback;
 
-    return FeedMediaPlayback(
-      active: widget.isActive,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          leading: widget.onOpenNavDrawer != null
-              ? IconButton(
-                  icon: const Icon(Icons.menu),
-                  tooltip: 'Menu',
-                  onPressed: widget.onOpenNavDrawer,
-                )
-              : null,
-          title: const Text('Social'),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
-              onPressed: _loading ? null : () => _load(refresh: true),
-            ),
-          ],
-        ),
-        body: body,
+    // Light status icons stay readable over video. Leaving this tab drops the
+    // region, so the rest of the app keeps its own style.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
       ),
+      child: playback,
+    );
+  }
+
+  Widget _postButton() {
+    return FilledButton.icon(
+      onPressed: _openProNetworxToPost,
+      icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+      label: const Text('Post'),
     );
   }
 
@@ -276,6 +288,37 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
           }),
         );
       },
+    );
+  }
+}
+
+/// Small round control that stays readable on top of a reel.
+class _OverlayIconButton extends StatelessWidget {
+  const _OverlayIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, color: Colors.white, size: 22),
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.black54,
+        disabledBackgroundColor: Colors.black38,
+        foregroundColor: Colors.white,
+        disabledForegroundColor: Colors.white54,
+        minimumSize: const Size(40, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
     );
   }
 }
