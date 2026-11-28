@@ -166,7 +166,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   ({String id, DateTime at})? _recentlyAdvancedFrom;
   late final AnimationController _rippleController;
   late final ValueNotifier<({String? id, String? title, String? artist})>
-      _roomSong;
+  _roomSong;
 
   /// Shared across instances (see [_StationTuner]) so a station switch made in
   /// a pushed player also invalidates the home-tab instance's in-flight work.
@@ -208,11 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       vsync: this,
       duration: const Duration(milliseconds: 950),
     );
-    _roomSong = ValueNotifier((
-      id: null,
-      title: null,
-      artist: null,
-    ));
+    _roomSong = ValueNotifier((id: null, title: null, artist: null));
     _loadMe();
     final seeded = _trackFromLiveRadio();
     if (seeded != null) {
@@ -727,9 +723,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (AudioPlayerService.handler.radioMutedByUser) {
       await AudioPlayerService.handler.setUserPaused(true);
     }
-    if (AudioPlayerService.handler.holdsExternalAudio) {
-      // A clip or video owns the microphone. Starting the station here, even
-      // at volume 0, steals the audio unit and the recording cannot finish.
+    if (AudioPlayerService.handler.holdsExternalAudio ||
+        AudioPlayerService.handler.silencedByOtherApp) {
+      // A clip, a video, or another app owns the output. Starting the station
+      // here steals it back (and the live card would still say we are playing).
       try {
         await _audioPlayer.pause();
       } catch (_) {}
@@ -762,7 +759,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     setState(() {
       _currentTrack = track;
-      _isPlaying = !AudioPlayerService.handler.userPaused;
+      _isPlaying =
+          !AudioPlayerService.handler.userPaused &&
+          !AudioPlayerService.handler.silencedByOtherApp;
       _isLoading = false;
       _hasVoted = alreadyVoted;
       if (!alreadyVoted) {
@@ -1673,22 +1672,24 @@ class _PlayerScreenState extends State<PlayerScreen>
           child: SafeArea(
             child: SizedBox(
               height: MediaQuery.of(context).size.height * 0.78,
-              child: ValueListenableBuilder<
-                  ({String? id, String? title, String? artist})>(
-                valueListenable: _roomSong,
-                builder: (context, song, _) {
-                  return ChatPanel(
-                    currentSongId: song.id,
-                    currentSongTitle: song.title,
-                    currentSongArtist: song.artist,
-                    currentRadioId: _radioId,
-                    showThreadToggle: true,
-                    isExpanded: true,
-                    fillHeightWhenExpanded: true,
-                    expandedHeight: 9999,
-                  );
-                },
-              ),
+              child:
+                  ValueListenableBuilder<
+                    ({String? id, String? title, String? artist})
+                  >(
+                    valueListenable: _roomSong,
+                    builder: (context, song, _) {
+                      return ChatPanel(
+                        currentSongId: song.id,
+                        currentSongTitle: song.title,
+                        currentSongArtist: song.artist,
+                        currentRadioId: _radioId,
+                        showThreadToggle: true,
+                        isExpanded: true,
+                        fillHeightWhenExpanded: true,
+                        expandedHeight: 9999,
+                      );
+                    },
+                  ),
             ),
           ),
         );
@@ -1729,184 +1730,186 @@ class _PlayerScreenState extends State<PlayerScreen>
             onDragUpdate: widget.onSheetDragUpdate,
             onDragEnd: widget.onSheetDragEnd,
             child: Scaffold(
-            backgroundColor: DimensionTokens.bgBase,
-            extendBodyBehindAppBar: showCoverBackdrop,
-            // Over artwork the bar is pure chrome — the station name is the
-            // title, and tapping it opens the picker. "Change" used to appear
-            // here *and* in the panel below.
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              centerTitle: true,
-              foregroundColor: showCoverBackdrop
-                  ? Colors.white
-                  : DimensionTokens.textPrimary,
-              leading: widget.onOpenNavDrawer != null
-                  ? IconButton(
-                      icon: const Icon(Icons.menu),
-                      tooltip: 'Menu',
-                      onPressed: widget.onOpenNavDrawer,
-                    )
-                  : null,
-              title: _StationTitle(
-                label: _activeStation.genre,
-                reconnecting: _connectionImpaired,
-                onTap: _openStationPicker,
-                onLight: showCoverBackdrop,
-              ),
-              actions: [
-                PopupMenuButton<String>(
-                  tooltip: 'More',
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: _onPlayerMoreSelected,
-                  itemBuilder: (context) {
-                    final track = _currentTrack;
-                    final artistId = track?.artistId?.trim() ?? '';
-                    final canReport =
-                        track != null &&
-                        artistId.isNotEmpty &&
-                        (_me == null || _me!.id != artistId);
-                    return [
-                      const PopupMenuItem(
-                        value: 'rate',
-                        child: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.star_rate_rounded),
-                          title: Text('Rate song (1–10)'),
-                        ),
-                      ),
-                      if (canReport)
-                        const PopupMenuItem(
-                          value: 'report',
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.flag_outlined),
-                            title: Text('Report'),
-                          ),
-                        ),
-                      if (widget.onUpload != null)
-                        const PopupMenuItem(
-                          value: 'upload',
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.cloud_upload_outlined),
-                            title: Text('Upload'),
-                          ),
-                        ),
-                    ];
-                  },
+              backgroundColor: DimensionTokens.bgBase,
+              extendBodyBehindAppBar: showCoverBackdrop,
+              // Over artwork the bar is pure chrome — the station name is the
+              // title, and tapping it opens the picker. "Change" used to appear
+              // here *and* in the panel below.
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                centerTitle: true,
+                foregroundColor: showCoverBackdrop
+                    ? Colors.white
+                    : DimensionTokens.textPrimary,
+                leading: widget.onOpenNavDrawer != null
+                    ? IconButton(
+                        icon: const Icon(Icons.menu),
+                        tooltip: 'Menu',
+                        onPressed: widget.onOpenNavDrawer,
+                      )
+                    : null,
+                title: _StationTitle(
+                  label: _activeStation.genre,
+                  reconnecting: _connectionImpaired,
+                  onTap: _openStationPicker,
+                  onLight: showCoverBackdrop,
                 ),
-              ],
-            ),
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                // One background: the artwork, blurred out of focus. The old
-                // stack layered the cover, a blue pearl wash, an animated cyber
-                // grid and three glow orbs on top of each other, which left
-                // nothing on the screen actually looking like the album.
-                if (coverUrl != null)
-                  Positioned.fill(
-                    child: FloatingAlbumScene(
-                      key: ValueKey('player-bg-$coverUrl'),
-                      imageUrl: coverUrl,
-                      fullscreen: true,
-                      blurSigma: 8,
-                      tilt: _coverTilt,
-                    ),
-                  )
-                else if (showCoverBackdrop)
-                  const Positioned.fill(
-                    child: IgnorePointer(
-                      child: ButterflySwarmBackdrop(butterflyCount: 22),
-                    ),
-                  )
-                else
-                  const Positioned.fill(child: CyberBackdrop()),
-                // A single scrim carries text contrast, densest at the bottom
-                // where the small type lives. It takes the theme's colour so
-                // body text stays legible in light mode too.
-                if (coverUrl != null)
-                  Positioned.fill(child: IgnorePointer(child: _ArtworkScrim())),
-                if (_isLoading)
-                  const Center(child: CircularProgressIndicator())
-                else if (_noContent)
-                  _NoContent(
-                    message: _noContentMessage,
-                    onRetry: _loadInitialTrack,
-                    onChangeStation: _openStationPicker,
-                  )
-                else if (_currentTrack == null)
-                  const Center(child: Text('No track playing'))
-                else
-                  Padding(
-                    // Body draws under the transparent app bar when cover is on.
-                    padding: EdgeInsets.only(
-                      top: showCoverBackdrop
-                          ? MediaQuery.paddingOf(context).top + kToolbarHeight
-                          : 0,
-                    ),
-                    child: _PlayerBody(
-                      track: _currentTrack!,
-                      radioId: _radioId,
-                      onCycleStation: _cycleStation,
-                      risingStarText: _risingStarText,
-                      ad: _ad,
-                      isPlaying: _isPlaying,
-                      hasVoted: _hasVoted,
-                      isVoting: _isVoting,
-                      selectedReaction: _selectedReaction,
-                      isFavorite: _isFavorite,
-                      favoriteBusy: _favoriteBusy,
-                      listenerRating: _listenerRating,
-                      canVote: true,
-                      fireVotes: _currentTrack?.fireVotes ?? 0,
-                      shitVotes: _currentTrack?.shitVotes ?? 0,
-                      temperaturePercent:
-                          _currentTrack?.temperaturePercent ?? 0,
-                      songAccess: _songAccess,
-                      isBuying: _isBuying,
-                      onBuy: _buySong,
-                      onReact: _react,
-                      albumBurst: _albumBurstKind == null
-                          ? null
-                          : AlbumReactionBurst(
-                              id: _albumBurstSerial,
-                              kind: _albumBurstKind!,
-                            ),
-                      onRate: _rateCurrentSong,
-                      onToggleFavorite: _toggleFavorite,
-                      onAddToPlaylist: () {
-                        final t = _currentTrack;
-                        if (t == null) return;
-                        unawaited(
-                          AddToPlaylistSheet.show(
-                            providerContext,
-                            songId: t.id,
-                            songTitle: t.title,
+                actions: [
+                  PopupMenuButton<String>(
+                    tooltip: 'More',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: _onPlayerMoreSelected,
+                    itemBuilder: (context) {
+                      final track = _currentTrack;
+                      final artistId = track?.artistId?.trim() ?? '';
+                      final canReport =
+                          track != null &&
+                          artistId.isNotEmpty &&
+                          (_me == null || _me!.id != artistId);
+                      return [
+                        const PopupMenuItem(
+                          value: 'rate',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.star_rate_rounded),
+                            title: Text('Rate song (1–10)'),
                           ),
-                        );
-                      },
-                      onPlayPause: _togglePlayPause,
-                      onEnterRoom: () => _openRoom(providerContext),
-                      scrollController: _playerScroll,
-                      bottomOverlay: widget.bottomOverlay,
-                      audioPlayer: _audioPlayer,
-                      coverTilt: _coverTilt,
-                    ),
+                        ),
+                        if (canReport)
+                          const PopupMenuItem(
+                            value: 'report',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.flag_outlined),
+                              title: Text('Report'),
+                            ),
+                          ),
+                        if (widget.onUpload != null)
+                          const PopupMenuItem(
+                            value: 'upload',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.cloud_upload_outlined),
+                              title: Text('Upload'),
+                            ),
+                          ),
+                      ];
+                    },
                   ),
-                if (_rippleActive)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: _ButterflyRippleOverlay(
-                        progress: _rippleController,
+                ],
+              ),
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // One background: the artwork, blurred out of focus. The old
+                  // stack layered the cover, a blue pearl wash, an animated cyber
+                  // grid and three glow orbs on top of each other, which left
+                  // nothing on the screen actually looking like the album.
+                  if (coverUrl != null)
+                    Positioned.fill(
+                      child: FloatingAlbumScene(
+                        key: ValueKey('player-bg-$coverUrl'),
+                        imageUrl: coverUrl,
+                        fullscreen: true,
+                        blurSigma: 8,
+                        tilt: _coverTilt,
+                      ),
+                    )
+                  else if (showCoverBackdrop)
+                    const Positioned.fill(
+                      child: IgnorePointer(
+                        child: ButterflySwarmBackdrop(butterflyCount: 22),
+                      ),
+                    )
+                  else
+                    const Positioned.fill(child: CyberBackdrop()),
+                  // A single scrim carries text contrast, densest at the bottom
+                  // where the small type lives. It takes the theme's colour so
+                  // body text stays legible in light mode too.
+                  if (coverUrl != null)
+                    Positioned.fill(
+                      child: IgnorePointer(child: _ArtworkScrim()),
+                    ),
+                  if (_isLoading)
+                    const Center(child: CircularProgressIndicator())
+                  else if (_noContent)
+                    _NoContent(
+                      message: _noContentMessage,
+                      onRetry: _loadInitialTrack,
+                      onChangeStation: _openStationPicker,
+                    )
+                  else if (_currentTrack == null)
+                    const Center(child: Text('No track playing'))
+                  else
+                    Padding(
+                      // Body draws under the transparent app bar when cover is on.
+                      padding: EdgeInsets.only(
+                        top: showCoverBackdrop
+                            ? MediaQuery.paddingOf(context).top + kToolbarHeight
+                            : 0,
+                      ),
+                      child: _PlayerBody(
+                        track: _currentTrack!,
+                        radioId: _radioId,
+                        onCycleStation: _cycleStation,
+                        risingStarText: _risingStarText,
+                        ad: _ad,
+                        isPlaying: _isPlaying,
+                        hasVoted: _hasVoted,
+                        isVoting: _isVoting,
+                        selectedReaction: _selectedReaction,
+                        isFavorite: _isFavorite,
+                        favoriteBusy: _favoriteBusy,
+                        listenerRating: _listenerRating,
+                        canVote: true,
+                        fireVotes: _currentTrack?.fireVotes ?? 0,
+                        shitVotes: _currentTrack?.shitVotes ?? 0,
+                        temperaturePercent:
+                            _currentTrack?.temperaturePercent ?? 0,
+                        songAccess: _songAccess,
+                        isBuying: _isBuying,
+                        onBuy: _buySong,
+                        onReact: _react,
+                        albumBurst: _albumBurstKind == null
+                            ? null
+                            : AlbumReactionBurst(
+                                id: _albumBurstSerial,
+                                kind: _albumBurstKind!,
+                              ),
+                        onRate: _rateCurrentSong,
+                        onToggleFavorite: _toggleFavorite,
+                        onAddToPlaylist: () {
+                          final t = _currentTrack;
+                          if (t == null) return;
+                          unawaited(
+                            AddToPlaylistSheet.show(
+                              providerContext,
+                              songId: t.id,
+                              songTitle: t.title,
+                            ),
+                          );
+                        },
+                        onPlayPause: _togglePlayPause,
+                        onEnterRoom: () => _openRoom(providerContext),
+                        scrollController: _playerScroll,
+                        bottomOverlay: widget.bottomOverlay,
+                        audioPlayer: _audioPlayer,
+                        coverTilt: _coverTilt,
                       ),
                     ),
-                  ),
-              ],
+                  if (_rippleActive)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: _ButterflyRippleOverlay(
+                          progress: _rippleController,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
           );
         },
       ),

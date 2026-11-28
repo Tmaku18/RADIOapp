@@ -85,6 +85,7 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   String? _overlayUrl;
   double _overlayDuckVolume = 0.25;
   bool _userPaused = false;
+
   /// Set only when the listener mutes. Song changes and leaving the app must
   /// not clear this. Cleared when they unmute from the player or lock screen.
   bool _radioMutedByUser = false;
@@ -108,6 +109,7 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
       });
     }
   }
+
   bool _suppressVoiceOverlay = false;
 
   /// Outside players (Discover video, a recorded take, a guest clip) that must
@@ -119,6 +121,26 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
 
   /// True when the listener tapped pause — audio is paused and muted until resume.
   bool get userPaused => _userPaused;
+
+  /// Another app (Spotify, a phone call, a video) took the audio session.
+  /// The station stays paused, and the lock-screen card shows that pause,
+  /// until the interruption ends or the listener presses play.
+  bool _silencedByOtherApp = false;
+
+  bool get silencedByOtherApp => _silencedByOtherApp;
+
+  void setSilencedByOtherApp(bool silenced) {
+    if (_silencedByOtherApp == silenced) return;
+    _silencedByOtherApp = silenced;
+    _broadcastMusicState(
+      PlaybackEvent(
+        processingState: music.processingState,
+        updatePosition: music.position,
+        bufferedPosition: music.bufferedPosition,
+        currentIndex: music.currentIndex,
+      ),
+    );
+  }
 
   /// Last non-muted music level the listener chose (0..1).
   double get baseMusicVolume => _baseMusicVolume;
@@ -172,9 +194,7 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
         final branded = _withBrandArtwork(tag);
         final duration = music.duration;
         mediaItem.add(
-          duration != null
-              ? branded.copyWith(duration: duration)
-              : branded,
+          duration != null ? branded.copyWith(duration: duration) : branded,
         );
       }
     });
@@ -227,32 +247,36 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   bool get _overlayIsWhep => _overlayUrl?.contains('/webRTC/play') ?? false;
 
   void _wireVoiceAutoRestore() {
-    voice.playerStateStream.listen((state) {
-      final hasStopped = !state.playing &&
-          (state.processingState == ProcessingState.idle ||
-              state.processingState == ProcessingState.completed);
-      // WHEP overlays don't use the just_audio voice player, so its idle
-      // state says nothing about the live talk-over.
-      if (hasStopped && _overlayActive && !_overlayIsWhep) {
-        _overlayActive = false;
-        _overlayUrl = null;
-        if (!_userPaused) {
-          music.setVolume(_baseMusicVolume);
+    voice.playerStateStream.listen(
+      (state) {
+        final hasStopped =
+            !state.playing &&
+            (state.processingState == ProcessingState.idle ||
+                state.processingState == ProcessingState.completed);
+        // WHEP overlays don't use the just_audio voice player, so its idle
+        // state says nothing about the live talk-over.
+        if (hasStopped && _overlayActive && !_overlayIsWhep) {
+          _overlayActive = false;
+          _overlayUrl = null;
+          if (!_userPaused) {
+            music.setVolume(_baseMusicVolume);
+          }
         }
-      }
-    }, onError: (Object _, StackTrace _) {
-      if (_overlayActive && !_overlayIsWhep) {
-        _overlayActive = false;
-        _overlayUrl = null;
-        if (!_userPaused) {
-          music.setVolume(_baseMusicVolume);
+      },
+      onError: (Object _, StackTrace _) {
+        if (_overlayActive && !_overlayIsWhep) {
+          _overlayActive = false;
+          _overlayUrl = null;
+          if (!_userPaused) {
+            music.setVolume(_baseMusicVolume);
+          }
         }
-      }
-    });
+      },
+    );
   }
 
   void _broadcastMusicState(PlaybackEvent event) {
-    final playing = music.playing && !_userPaused;
+    final playing = music.playing && !_userPaused && !_silencedByOtherApp;
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
@@ -316,7 +340,9 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
         unawaited(music.setVolume(0));
         return;
       }
-      if (_externalAudioHolds > 0 && volume > 0.001 && !_externalSilenceActive) {
+      if (_externalAudioHolds > 0 &&
+          volume > 0.001 &&
+          !_externalSilenceActive) {
         unawaited(music.setVolume(0));
       }
     });
@@ -383,6 +409,7 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   /// DJ voice overlay is paused+muted since it shouldn't accumulate while muted.
   Future<void> setUserPaused(bool paused, {bool fromUser = false}) async {
     if (fromUser) _radioMutedByUser = paused;
+    if (!paused) _silencedByOtherApp = false;
     if (!paused && _externalAudioHolds > 0) {
       await _forceExternalSilence();
       return;
@@ -417,16 +444,21 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
       await music.play();
     }
     _broadcastMusicState(
-      PlaybackEvent(processingState: music.processingState, updatePosition: music.position),
+      PlaybackEvent(
+        processingState: music.processingState,
+        updatePosition: music.position,
+      ),
     );
   }
 
   @override
   Future<void> play() async {
     // The system sends play() when a song changes and when the app is closed.
-    // That must not undo a mute. The listener unmutes from the player or the
-    // lock-screen mute button.
-    if (_radioMutedByUser || (_userPaused && _inSourceSwap)) {
+    // That must not undo a mute, or start the station over Spotify. The
+    // listener unmutes from the player or the lock-screen mute button.
+    if (_silencedByOtherApp ||
+        _radioMutedByUser ||
+        (_userPaused && _inSourceSwap)) {
       await applyOutputVolume();
       return;
     }
@@ -449,7 +481,9 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
     Map<String, dynamic>? options,
   ]) async {
     if (parentMediaId == AudioService.browsableRootId) {
-      return [for (final station in kStationCatalog) _stationMediaItem(station)];
+      return [
+        for (final station in kStationCatalog) _stationMediaItem(station),
+      ];
     }
     if (parentMediaId == AudioService.recentRootId) {
       final current = mediaItem.valueOrNull;
@@ -564,10 +598,7 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   /// WHEP URLs (`…/webRTC/play`) stream over WebRTC; anything else uses the
   /// legacy just_audio path. Safe to call repeatedly; restarts only when the
   /// source URL changes.
-  Future<void> startVoiceOverlay(
-    String url, {
-    double duckVolume = 0.25,
-  }) async {
+  Future<void> startVoiceOverlay(String url, {double duckVolume = 0.25}) async {
     if (_userPaused) return;
     if (_suppressVoiceOverlay) return;
 
@@ -576,7 +607,9 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
 
     if (url.contains('/webRTC/play')) {
       // Already connected to this talk-over: just (re)apply the duck level.
-      if (_overlayUrl == url && whepVoice.isActive && whepVoice.hasRemoteAudio) {
+      if (_overlayUrl == url &&
+          whepVoice.isActive &&
+          whepVoice.hasRemoteAudio) {
         _overlayActive = true;
         await music.setVolume(duck);
         return;

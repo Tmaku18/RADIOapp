@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -241,8 +243,59 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
         ),
       );
     });
+    unawaited(_listenForOtherAppAudio());
     unawaited(_bootstrapLiveRadioIfIdle());
     _schedulePoll();
+  }
+
+  /// Spotify and other players interrupt our session. The lock-screen card
+  /// only watches the mute button, so without this it keeps saying we are
+  /// playing after the station has gone silent.
+  Future<void> _listenForOtherAppAudio() async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      AVAudioSession().interruptionNotificationStream.listen((notification) {
+        unawaited(_onIosAudioInterruption(notification));
+      });
+      return;
+    }
+    final session = await AudioSession.instance;
+    session.interruptionEventStream.listen((event) {
+      if (event.type == AudioInterruptionType.duck) return;
+      unawaited(_onOtherAppAudio(event.begin));
+    });
+  }
+
+  Future<void> _onIosAudioInterruption(
+    AVAudioSessionInterruptionNotification notification,
+  ) async {
+    final ended = notification.type == AVAudioSessionInterruptionType.ended;
+    final resume = notification.options.contains(
+      AVAudioSessionInterruptionOptions.shouldResume,
+    );
+    await _onOtherAppAudio(!ended || !resume);
+  }
+
+  Future<void> _onOtherAppAudio(bool silenced) async {
+    final handler = AudioPlayerService.handler;
+    handler.setSilencedByOtherApp(silenced);
+    if (silenced) {
+      // Update the card before pausing. iOS can suspend us as soon as the
+      // other app owns the session, and a late update never reaches the card.
+      await NowPlayingWidgetSync.push(handler.mediaItem.valueOrNull);
+      try {
+        await handler.music.pause();
+      } catch (_) {}
+      return;
+    }
+    if (!handler.userPaused &&
+        !handler.radioMutedByUser &&
+        !handler.holdsExternalAudio) {
+      try {
+        await handler.music.play();
+      } catch (_) {}
+    }
+    await NowPlayingWidgetSync.push(handler.mediaItem.valueOrNull);
   }
 
   /// Rebuild playback after the stream died mid-song.
@@ -254,10 +307,12 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   Future<void> _recoverPlayback() async {
     if (!_hasRadioSource) return;
     if (AudioPlayerService.handler.userPaused) return;
+    if (AudioPlayerService.handler.silencedByOtherApp) return;
 
     for (var attempt = 0; attempt < 3; attempt++) {
       await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
       if (!_hasRadioSource || AudioPlayerService.handler.userPaused) return;
+      if (AudioPlayerService.handler.silencedByOtherApp) return;
       // Swapping stations tears the old source down, which looks exactly like a
       // stream death. Recovering it would drag the listener back to the station
       // they just left.
@@ -326,7 +381,10 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     final interval = _appInBackground
         ? const Duration(seconds: 45)
         : const Duration(seconds: 20);
-    _pollTimer = Timer.periodic(interval, (_) => unawaited(_syncCurrentTrack()));
+    _pollTimer = Timer.periodic(
+      interval,
+      (_) => unawaited(_syncCurrentTrack()),
+    );
   }
 
   void _onPlayerState(PlayerState state) {
@@ -502,7 +560,8 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
             shouldDeferTrackSwitchToBoundary(
               localSeconds: position,
               durationSeconds: localDuration,
-              isPlaying: _player.playing &&
+              isPlaying:
+                  _player.playing &&
                   _player.processingState == ProcessingState.ready,
             )) {
           return;
@@ -518,6 +577,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
       }
 
       if (AudioPlayerService.handler.userPaused) return;
+      if (AudioPlayerService.handler.silencedByOtherApp) return;
 
       await _applyDjOverlay(serverTrack);
 
@@ -579,7 +639,10 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   }) async {
     if (AudioPlayerService.handler.holdsExternalAudio) return;
     final effectiveRadioId =
-        radioId ?? _radioId ?? env('RADIO_STATION_ID') ?? _defaultBootstrapStationId;
+        radioId ??
+        _radioId ??
+        env('RADIO_STATION_ID') ??
+        _defaultBootstrapStationId;
     // Start where the song is *now*, not where it was when the server replied —
     // on a slow link those differ by seconds.
     final startAt = liveTargetSeconds(track);
@@ -619,7 +682,11 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     if (_player.speed != 1.0) await _player.setSpeed(1.0);
     final handler = AudioPlayerService.handler;
     // Never hardcode volume to 1 — that blasts after temporary mutes/ducks.
-    if (handler.radioMutedByUser || handler.userPaused) {
+    if (handler.silencedByOtherApp) {
+      try {
+        await _player.pause();
+      } catch (_) {}
+    } else if (handler.radioMutedByUser || handler.userPaused) {
       await handler.setUserPaused(true);
       await handler.applyOutputVolume();
       if (!_player.playing) {

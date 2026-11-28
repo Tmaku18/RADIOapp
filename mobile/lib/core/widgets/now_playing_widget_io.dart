@@ -49,7 +49,8 @@ class NowPlayingWidgetSync {
       }
       return;
     }
-    final left = state == AppLifecycleState.paused ||
+    final left =
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached;
     if (!left) return;
@@ -251,7 +252,8 @@ class NowPlayingWidgetSync {
     }
     if (!Platform.isIOS) return;
     try {
-      final paused = AudioPlayerService.handler.userPaused;
+      final handler = AudioPlayerService.handler;
+      final paused = handler.userPaused || handler.silencedByOtherApp;
       // Empty queue, or a pause that already dismissed the card. A later
       // song tick must not put the card back.
       if (item == null || title.isEmpty || (paused && _suppressLiveCard)) {
@@ -260,8 +262,7 @@ class NowPlayingWidgetSync {
         }
         return;
       }
-      final songId =
-          (item.extras?['songId'] ?? item.id).toString().trim();
+      final songId = (item.extras?['songId'] ?? item.id).toString().trim();
       final playId = item.extras?['playId']?.toString() ?? '';
       await _liveActivity.invokeMethod<void>('update', {
         'title': shownTitle,
