@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -34,6 +35,13 @@ import 'firebase_options.dart';
 
 Future<void> _startApp() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw behind the status and navigation bars on Android, the same way
+  // iPhone already lays the reel under the clock and home indicator.
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     if (kReleaseMode) {

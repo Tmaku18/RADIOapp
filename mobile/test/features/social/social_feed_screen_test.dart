@@ -102,6 +102,8 @@ void main() {
       ),
     );
     expect(region.value.statusBarIconBrightness, Brightness.light);
+    expect(region.value.systemNavigationBarColor, Colors.transparent);
+    expect(region.value.systemNavigationBarContrastEnforced, isFalse);
 
     await _disposeFeed(tester);
   });

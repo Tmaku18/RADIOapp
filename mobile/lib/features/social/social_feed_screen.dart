@@ -10,6 +10,19 @@ import '../pro_networx/pro_networx_shell_screen.dart';
 import '../pro_networx/widgets/feed_post_video.dart';
 import '../pro_networx/widgets/pro_feed_reel_item.dart';
 
+/// Light icons on a clear status bar and navigation bar, on iPhone and Android.
+/// The reel draws behind both; the in-app tab bar is the bottom chrome.
+const SystemUiOverlayStyle feedSystemOverlay = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.light,
+  statusBarBrightness: Brightness.dark,
+  systemNavigationBarColor: Colors.transparent,
+  systemNavigationBarDividerColor: Colors.transparent,
+  systemNavigationBarIconBrightness: Brightness.light,
+  systemNavigationBarContrastEnforced: false,
+  systemStatusBarContrastEnforced: false,
+);
+
 /// Networks Radio "Social"/Feed tab — public Discover + Pro-Networx posts, shown
 /// as full-screen reels: one post per screen, swipe up for the next.
 ///
@@ -199,11 +212,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     // Light status icons stay readable over video. Leaving this tab drops the
     // region, so the rest of the app keeps its own style.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-      ),
+      value: feedSystemOverlay,
       child: playback,
     );
   }

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
 import '../core/navigation/app_routes.dart';
@@ -334,7 +335,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       );
     }
 
-    return Scaffold(
+    final scaffold = Scaffold(
       key: _scaffoldKey,
       backgroundColor: DimensionTokens.bgBase,
       extendBody: true,
@@ -527,6 +528,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
       ),
+    );
+    // The reel itself only covers the area above the tab bar. Wrapping the
+    // shell lets Android's navigation bar stay clear over that bar, matching
+    // the iPhone home indicator.
+    if (safeIndex != _tabFeed || _sheetCovers) return scaffold;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: feedSystemOverlay,
+      child: scaffold,
     );
   }
 }
