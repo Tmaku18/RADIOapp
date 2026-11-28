@@ -3,6 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:radio_app/core/auth/auth_service.dart';
+import 'package:radio_app/core/models/pro_networx_models.dart';
+import 'package:radio_app/features/pro_networx/widgets/pro_feed_post_card.dart';
+import 'package:radio_app/features/pro_networx/widgets/pro_feed_reel_item.dart';
 import 'package:radio_app/features/social/social_feed_screen.dart';
 
 /// Sends every request at a closed port so feed loads fail immediately.
@@ -49,7 +54,9 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('navigation bar grows by the home-indicator inset', (tester) async {
+  testWidgets('navigation bar grows by the home-indicator inset', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
@@ -75,49 +82,113 @@ void main() {
     expect(tester.getSize(find.byType(NavigationBar)).height, 80 + 34);
   });
 
-  testWidgets('home feed has no Social bar and floats controls under the status bar', (
+  testWidgets(
+    'home feed has no Social bar and floats controls under the status bar',
+    (tester) async {
+      var opened = false;
+      await pumpFeed(tester, onOpenNavDrawer: () => opened = true);
+
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('Social'), findsNothing);
+      expect(find.text('Post'), findsOneWidget);
+      expect(find.byTooltip('Refresh'), findsOneWidget);
+
+      final menu = find.byTooltip('Menu');
+      expect(menu, findsOneWidget);
+      expect(tester.getTopLeft(menu).dy, greaterThanOrEqualTo(59));
+
+      await tester.tap(menu);
+      await tester.pump();
+      expect(opened, isTrue);
+
+      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AnnotatedRegion<SystemUiOverlayStyle> &&
+              widget.value.statusBarBrightness == Brightness.dark,
+        ),
+      );
+      expect(region.value.statusBarIconBrightness, Brightness.light);
+      expect(region.value.systemNavigationBarColor, Colors.transparent);
+      expect(region.value.systemNavigationBarContrastEnforced, isFalse);
+
+      await _disposeFeed(tester);
+    },
+  );
+
+  testWidgets(
+    'embedded Pro feed keeps its own controls and no status-bar override',
+    (tester) async {
+      await pumpFeed(tester, embedded: true, onOpenNavDrawer: () {});
+
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byTooltip('Menu'), findsNothing);
+      expect(find.text('Post'), findsOneWidget);
+      expect(find.byTooltip('Refresh'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Post')).dy, lessThan(59));
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AnnotatedRegion<SystemUiOverlayStyle> &&
+              widget.value.statusBarBrightness == Brightness.dark,
+        ),
+        findsNothing,
+      );
+
+      await _disposeFeed(tester);
+    },
+  );
+
+  testWidgets('Reels shows videos and Photos shows photos and audio', (
     tester,
   ) async {
-    var opened = false;
-    await pumpFeed(tester, onOpenNavDrawer: () => opened = true);
+    tester.view.physicalSize = const Size(402, 2400);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+    addTearDown(tester.view.reset);
 
-    expect(find.byType(AppBar), findsNothing);
-    expect(find.text('Social'), findsNothing);
-    expect(find.text('Post'), findsOneWidget);
-    expect(find.byTooltip('Refresh'), findsOneWidget);
+    final auth = AuthService(firebaseInitialized: false);
+    addTearDown(auth.dispose);
 
-    final menu = find.byTooltip('Menu');
-    expect(menu, findsOneWidget);
-    expect(tester.getTopLeft(menu).dy, greaterThanOrEqualTo(59));
-
-    await tester.tap(menu);
-    await tester.pump();
-    expect(opened, isTrue);
-
-    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is AnnotatedRegion<SystemUiOverlayStyle> &&
-            widget.value.statusBarBrightness == Brightness.dark,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChangeNotifierProvider<AuthService>.value(
+            value: auth,
+            child: SocialFeedScreen(
+              onOpenNavDrawer: () {},
+              previewPosts: [
+                _post('video-1', 'Video Author', 'video'),
+                _post('photo-1', 'Photo Author', 'image'),
+                _post(
+                  'audio-1',
+                  'Audio Author',
+                  'audio',
+                  audioUrl: 'https://example.com/a.mp3',
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
-    expect(region.value.statusBarIconBrightness, Brightness.light);
-    expect(region.value.systemNavigationBarColor, Colors.transparent);
-    expect(region.value.systemNavigationBarContrastEnforced, isFalse);
+    await tester.pump();
 
-    await _disposeFeed(tester);
-  });
+    expect(find.text('Reels'), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Video Author'), findsOneWidget);
+    expect(find.text('Photo Author'), findsNothing);
+    expect(find.byType(ProFeedReelItem), findsOneWidget);
 
-  testWidgets('embedded Pro feed keeps its own controls and no status-bar override', (
-    tester,
-  ) async {
-    await pumpFeed(tester, embedded: true, onOpenNavDrawer: () {});
+    await tester.tap(find.text('Photos'));
+    await tester.pump();
 
-    expect(find.byType(AppBar), findsNothing);
-    expect(find.byTooltip('Menu'), findsNothing);
-    expect(find.text('Post'), findsOneWidget);
-    expect(find.byTooltip('Refresh'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Post')).dy, lessThan(59));
+    expect(find.text('Photo Author'), findsOneWidget);
+    expect(find.text('Audio Author'), findsOneWidget);
+    expect(find.text('Video Author'), findsNothing);
+    expect(find.byType(ProFeedPostCard), findsNWidgets(2));
+    expect(find.byType(ProFeedReelItem), findsNothing);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -127,8 +198,36 @@ void main() {
       findsNothing,
     );
 
+    await tester.tap(find.text('Reels'));
+    await tester.pump();
+    expect(find.text('Video Author'), findsOneWidget);
+    expect(find.byType(ProFeedPostCard), findsNothing);
+
     await _disposeFeed(tester);
   });
+}
+
+ProFeedPost _post(
+  String id,
+  String name,
+  String mediaType, {
+  String? audioUrl,
+}) {
+  return ProFeedPost(
+    id: id,
+    authorUserId: 'user-$id',
+    authorDisplayName: name,
+    authorAvatarUrl: null,
+    authorHeadline: null,
+    imageUrl: 'https://example.com/$id.jpg',
+    audioUrl: audioUrl,
+    mediaType: mediaType,
+    caption: '$name caption',
+    createdAt: '2026-01-01T00:00:00Z',
+    likeCount: 0,
+    commentCount: 0,
+    likedByMe: false,
+  );
 }
 
 /// Drop the feed, then let the offline host fallbacks time out.

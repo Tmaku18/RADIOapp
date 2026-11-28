@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,9 +7,11 @@ import '../../core/models/pro_networx_models.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/navigation/home_tab_intent.dart';
 import '../../core/services/pro_networx_service.dart';
+import '../../core/theme/dimension_tokens.dart';
 import '../pro_networx/pro_create_post_screen.dart';
 import '../pro_networx/pro_networx_shell_screen.dart';
 import '../pro_networx/widgets/feed_post_video.dart';
+import '../pro_networx/widgets/pro_feed_post_card.dart';
 import '../pro_networx/widgets/pro_feed_reel_item.dart';
 
 /// Light icons on a clear status bar and navigation bar, on iPhone and Android.
@@ -23,8 +27,10 @@ const SystemUiOverlayStyle feedSystemOverlay = SystemUiOverlayStyle(
   systemStatusBarContrastEnforced: false,
 );
 
-/// Networks Radio "Social"/Feed tab — public Discover + Pro-Networx posts, shown
-/// as full-screen reels: one post per screen, swipe up for the next.
+enum _FeedTab { reels, photos }
+
+/// Networks Radio Feed tab. Reels is a full-screen video pager. Photos is the
+/// scrolling card list (photos and audio), like an Instagram home feed.
 ///
 /// Posts come from Pro-Networx create-post and Discover create-video. Listeners
 /// and artists can like/comment here; create via Post or Discover create video.
@@ -34,6 +40,8 @@ class SocialFeedScreen extends StatefulWidget {
     this.onOpenNavDrawer,
     this.embeddedInProShell = false,
     this.isActive = true,
+    this.reelsChrome,
+    this.previewPosts,
   });
 
   /// Opens the app's left navigation drawer (shown as a hamburger in the bar).
@@ -46,6 +54,13 @@ class SocialFeedScreen extends StatefulWidget {
   /// they don't keep playing over the radio.
   final bool isActive;
 
+  /// Home shell listens so light status icons apply only while Reels is showing.
+  final ValueNotifier<bool>? reelsChrome;
+
+  /// Skips the network when set. Widget tests use this to show a known feed.
+  @visibleForTesting
+  final List<ProFeedPost>? previewPosts;
+
   @override
   State<SocialFeedScreen> createState() => _SocialFeedScreenState();
 }
@@ -53,25 +68,60 @@ class SocialFeedScreen extends StatefulWidget {
 class _SocialFeedScreenState extends State<SocialFeedScreen> {
   final ProNetworxService _service = ProNetworxService();
   final PageController _pageController = PageController();
+  final ScrollController _scrollController = ScrollController();
   int _page = 0;
+  _FeedTab _tab = _FeedTab.reels;
   final List<ProFeedPost> _posts = [];
   String? _nextCursor;
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
 
+  /// Extra pages pulled so a video-heavy or photo-heavy feed still fills the
+  /// tab the viewer is looking at. The backend has no media-type filter.
+  static const int _sparseTarget = 6;
+  static const int _sparseMaxPages = 4;
+
+  List<ProFeedPost> get _reels =>
+      _posts.where((post) => post.mediaType == 'video').toList();
+
+  List<ProFeedPost> get _photos =>
+      _posts.where((post) => post.mediaType != 'video').toList();
+
+  List<ProFeedPost> get _visible => _tab == _FeedTab.reels ? _reels : _photos;
+
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     SocialFeedRefresh.tick.addListener(_onExternalRefresh);
-    _load();
+    _publishChrome();
+    if (widget.previewPosts != null) {
+      _posts.addAll(widget.previewPosts!);
+      _loading = false;
+    } else {
+      _load();
+    }
   }
 
   @override
   void dispose() {
     SocialFeedRefresh.tick.removeListener(_onExternalRefresh);
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _publishChrome() {
+    widget.reelsChrome?.value = _tab == _FeedTab.reels;
+  }
+
+  void _selectTab(_FeedTab tab) {
+    if (_tab == tab) return;
+    setState(() => _tab = tab);
+    _publishChrome();
+    unawaited(_fillIfSparse());
   }
 
   void _onExternalRefresh() {
@@ -105,9 +155,10 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    await _fillIfSparse();
   }
 
-  Future<void> _loadMore() async {
+  Future<void> _loadMore({bool filling = false}) async {
     if (_loadingMore || _nextCursor == null) return;
     setState(() => _loadingMore = true);
     try {
@@ -122,12 +173,49 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
+    if (!filling) await _fillIfSparse();
+  }
+
+  /// Keep paging while the open tab has almost nothing and more posts exist.
+  Future<void> _fillIfSparse() async {
+    var pages = 0;
+    while (mounted && pages < _sparseMaxPages && _nextCursor != null) {
+      if (_visible.length >= _sparseTarget) return;
+      pages++;
+      await _loadMore(filling: true);
+    }
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 600) {
+      _loadMore();
+    }
   }
 
   void _onPageChanged(int index) {
     setState(() => _page = index);
-    // Fetch the next batch while the viewer is still a few reels away.
-    if (index >= _posts.length - 3) _loadMore();
+    if (index >= _reels.length - 3) _loadMore();
+  }
+
+  void _replacePost(ProFeedPost next) {
+    final at = _posts.indexWhere((post) => post.id == next.id);
+    if (at >= 0) setState(() => _posts[at] = next);
+  }
+
+  void _removePost(String id) {
+    setState(() {
+      _posts.removeWhere((post) => post.id == id);
+      final count = _reels.length;
+      if (_page >= count) _page = count == 0 ? 0 : count - 1;
+    });
+    if (_pageController.hasClients && _reels.isNotEmpty) {
+      final page = _page.clamp(0, _reels.length - 1);
+      if (_pageController.page?.round() != page) {
+        _pageController.jumpToPage(page);
+      }
+    }
   }
 
   Future<void> _openProNetworxToPost() async {
@@ -146,53 +234,57 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The home Feed tab is edge to edge, like a reel. The Pro-Networx tab
-    // already has its own bar, so its controls stay just under that bar.
+    DimensionTokens.watch(context);
     final immersive = !widget.embeddedInProShell;
-    final top = immersive ? MediaQuery.paddingOf(context).top + 8 : 10.0;
-    final body = Stack(
+    final reels = _tab == _FeedTab.reels;
+    final top = immersive ? MediaQuery.paddingOf(context).top + 8 : 8.0;
+
+    final body = IndexedStack(
+      index: reels ? 0 : 1,
+      sizing: StackFit.expand,
+      children: [
+        FeedMediaPlayback(
+          active: widget.isActive && reels,
+          child: _reelsLayout(top: top, immersive: immersive),
+        ),
+        FeedMediaPlayback(
+          active: widget.isActive && !reels,
+          child: _photosLayout(immersive: immersive),
+        ),
+      ],
+    );
+
+    if (widget.embeddedInProShell || !reels) return body;
+
+    // Light status icons stay readable over video. Photos and other tabs
+    // keep the theme default.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: feedSystemOverlay,
+      child: body,
+    );
+  }
+
+  Widget _reelsLayout({required double top, required bool immersive}) {
+    return Stack(
       fit: StackFit.expand,
       children: [
-        _buildBody(),
+        _reelsBody(),
         Positioned(
           top: top,
-          left: immersive ? 8 : null,
-          right: 10,
-          child: immersive
-              ? Row(
-                  children: [
-                    if (widget.onOpenNavDrawer != null)
-                      _OverlayIconButton(
-                        tooltip: 'Menu',
-                        icon: Icons.menu,
-                        onPressed: widget.onOpenNavDrawer,
-                      ),
-                    const Spacer(),
-                    _OverlayIconButton(
-                      tooltip: 'Refresh',
-                      icon: Icons.refresh,
-                      onPressed: _loading ? null : () => _load(refresh: true),
-                    ),
-                    const SizedBox(width: 6),
-                    _postButton(),
-                  ],
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'Refresh',
-                      icon: const Icon(Icons.refresh, size: 20),
-                      onPressed: _loading ? null : () => _load(refresh: true),
-                    ),
-                    const SizedBox(width: 6),
-                    _postButton(),
-                  ],
-                ),
+          left: immersive ? 4 : 8,
+          right: 8,
+          child: _FeedTopBar(
+            tab: _tab,
+            overVideo: true,
+            onSelect: _selectTab,
+            onMenu: immersive ? widget.onOpenNavDrawer : null,
+            onRefresh: _loading ? null : () => _load(refresh: true),
+            onPost: _openProNetworxToPost,
+          ),
         ),
         if (_loadingMore)
           Positioned(
-            top: top,
+            top: top + 52,
             left: 0,
             right: 0,
             child: const Center(
@@ -205,125 +297,302 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
           ),
       ],
     );
+  }
 
-    final playback = FeedMediaPlayback(active: widget.isActive, child: body);
-    if (!immersive) return playback;
-
-    // Light status icons stay readable over video. Leaving this tab drops the
-    // region, so the rest of the app keeps its own style.
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: feedSystemOverlay,
-      child: playback,
+  Widget _photosLayout({required bool immersive}) {
+    final top = immersive ? MediaQuery.paddingOf(context).top : 0.0;
+    return Column(
+      children: [
+        ColoredBox(
+          color: DimensionTokens.bgBase,
+          child: Padding(
+            padding: EdgeInsets.only(top: top),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: DimensionTokens.glassBorder),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+                child: _FeedTopBar(
+                  tab: _tab,
+                  overVideo: false,
+                  onSelect: _selectTab,
+                  onMenu: immersive ? widget.onOpenNavDrawer : null,
+                  onRefresh: _loading ? null : () => _load(refresh: true),
+                  onPost: _openProNetworxToPost,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: _photosBody()),
+      ],
     );
   }
 
-  Widget _postButton() {
-    return FilledButton.icon(
-      onPressed: _openProNetworxToPost,
-      icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-      label: const Text('Post'),
-    );
-  }
-
-  Widget _buildBody() {
+  Widget _reelsBody() {
     if (_loading && _posts.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_error != null && _posts.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(_error!),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => _load(refresh: true),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
-    }
-    if (_posts.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                'No posts yet',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Be the first to share your work on Pro-Networx.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _openProNetworxToPost,
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: const Text('Open Pro-Networx'),
-              ),
-            ],
-          ),
-        ),
+    if (_error != null && _posts.isEmpty) return _errorBody();
+    final reels = _reels;
+    if (reels.isEmpty) {
+      if (_loading || _loadingMore) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return _emptyBody(
+        title: 'No videos yet',
+        message: 'Videos you share show up here as reels.',
       );
     }
     return PageView.builder(
       controller: _pageController,
       scrollDirection: Axis.vertical,
-      // Build the neighbouring reels so the next clip is already loaded.
       allowImplicitScrolling: true,
-      itemCount: _posts.length,
+      itemCount: reels.length,
       onPageChanged: _onPageChanged,
       itemBuilder: (_, i) {
-        final post = _posts[i];
+        final post = reels[i];
         return ProFeedReelItem(
           key: ValueKey(post.id),
           post: post,
-          active: i == _page && widget.isActive,
-          onChange: (next) {
-            final at = _posts.indexWhere((p) => p.id == next.id);
-            if (at >= 0) setState(() => _posts[at] = next);
-          },
-          onDeleted: () => setState(() {
-            _posts.removeWhere((p) => p.id == post.id);
-            if (_page >= _posts.length) {
-              _page = _posts.isEmpty ? 0 : _posts.length - 1;
-            }
-          }),
+          active: i == _page && widget.isActive && _tab == _FeedTab.reels,
+          onChange: _replacePost,
+          onDeleted: () => _removePost(post.id),
         );
       },
     );
   }
+
+  Widget _photosBody() {
+    if (_loading && _posts.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null && _posts.isEmpty) return _errorBody();
+    final photos = _photos;
+    if (photos.isEmpty) {
+      if (_loading || _loadingMore) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return _emptyBody(
+        title: 'No photos yet',
+        message: 'Photos and audio you share show up here.',
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: () => _load(refresh: true),
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: photos.length + (_loadingMore ? 1 : 0),
+        itemBuilder: (_, i) {
+          if (i >= photos.length) {
+            return const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          final post = photos[i];
+          return ProFeedPostCard(
+            key: ValueKey(post.id),
+            post: post,
+            onChange: _replacePost,
+            onDeleted: () => _removePost(post.id),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _errorBody() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(_error!),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => _load(refresh: true),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyBody({required String title, required String message}) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _openProNetworxToPost,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Post'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// Small round control that stays readable on top of a reel.
+class _FeedTopBar extends StatelessWidget {
+  const _FeedTopBar({
+    required this.tab,
+    required this.overVideo,
+    required this.onSelect,
+    required this.onRefresh,
+    required this.onPost,
+    this.onMenu,
+  });
+
+  final _FeedTab tab;
+  final bool overVideo;
+  final ValueChanged<_FeedTab> onSelect;
+  final VoidCallback? onMenu;
+  final VoidCallback? onRefresh;
+  final VoidCallback onPost;
+
+  @override
+  Widget build(BuildContext context) {
+    final onBar = overVideo ? Colors.white : DimensionTokens.textPrimary;
+    final dim = overVideo ? Colors.white60 : DimensionTokens.textSecondary;
+    return SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          if (onMenu != null)
+            _OverlayIconButton(
+              tooltip: 'Menu',
+              icon: Icons.menu,
+              onPressed: onMenu,
+              color: onBar,
+              filled: overVideo,
+            )
+          else
+            const SizedBox(width: 8),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _TabLabel(
+                    label: 'Reels',
+                    selected: tab == _FeedTab.reels,
+                    color: onBar,
+                    dim: dim,
+                    onTap: () => onSelect(_FeedTab.reels),
+                  ),
+                  const SizedBox(width: 18),
+                  _TabLabel(
+                    label: 'Photos',
+                    selected: tab == _FeedTab.photos,
+                    color: onBar,
+                    dim: dim,
+                    onTap: () => onSelect(_FeedTab.photos),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          _OverlayIconButton(
+            tooltip: 'Refresh',
+            icon: Icons.refresh,
+            onPressed: onRefresh,
+            color: onBar,
+            filled: overVideo,
+          ),
+          const SizedBox(width: 4),
+          FilledButton.icon(
+            onPressed: onPost,
+            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+            label: const Text('Post'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabLabel extends StatelessWidget {
+  const _TabLabel({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.dim,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+  final Color dim;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? color : dim,
+            fontSize: 17,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            shadows: selected && color == Colors.white
+                ? const [Shadow(blurRadius: 8, color: Colors.black87)]
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small control that stays readable on top of a reel, or plain on the photo bar.
 class _OverlayIconButton extends StatelessWidget {
   const _OverlayIconButton({
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    required this.color,
+    required this.filled,
   });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback? onPressed;
+  final Color color;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, color: Colors.white, size: 22),
+      icon: Icon(icon, color: color, size: 22),
       style: IconButton.styleFrom(
-        backgroundColor: Colors.black54,
-        disabledBackgroundColor: Colors.black38,
-        foregroundColor: Colors.white,
-        disabledForegroundColor: Colors.white54,
+        backgroundColor: filled ? Colors.black54 : Colors.transparent,
+        disabledBackgroundColor: filled ? Colors.black38 : Colors.transparent,
+        foregroundColor: color,
+        disabledForegroundColor: color.withValues(alpha: 0.4),
         minimumSize: const Size(40, 40),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,

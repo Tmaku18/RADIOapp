@@ -52,6 +52,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   double _sheetGestureDy = 0;
   late final AnimationController _playerSheet;
 
+  /// True while the Feed tab is showing full-screen reels, not the photo list.
+  final ValueNotifier<bool> _feedReelsChrome = ValueNotifier<bool>(true);
+
   static const int _tabRadio = 1;
   static const int _tabFeed = 2;
   static const int _tabDiscover = 3;
@@ -77,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _feedReelsChrome.dispose();
     _playerSheet.dispose();
     AppTutorialService.instance.requestShow.removeListener(
       _onTutorialReplayRequested,
@@ -388,6 +392,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       child: SocialFeedScreen(
                         onOpenNavDrawer: _openNavDrawer,
                         isActive: safeIndex == _tabFeed && !_sheetCovers,
+                        reelsChrome: _feedReelsChrome,
                       ),
                     )
                   : const SizedBox.shrink(),
@@ -531,11 +536,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
     // The reel itself only covers the area above the tab bar. Wrapping the
     // shell lets Android's navigation bar stay clear over that bar, matching
-    // the iPhone home indicator.
-    if (safeIndex != _tabFeed || _sheetCovers) return scaffold;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: feedSystemOverlay,
+    // the iPhone home indicator. Photos uses the theme status bar instead.
+    return ListenableBuilder(
+      listenable: _feedReelsChrome,
       child: scaffold,
+      builder: (context, child) {
+        final reels =
+            safeIndex == _tabFeed && !_sheetCovers && _feedReelsChrome.value;
+        if (!reels) return child!;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: feedSystemOverlay,
+          child: child!,
+        );
+      },
     );
   }
 }
