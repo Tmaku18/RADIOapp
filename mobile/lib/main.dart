@@ -21,6 +21,7 @@ import 'core/services/app_update_service.dart';
 import 'core/services/payments_service.dart';
 import 'core/services/pending_purchase_queue.dart';
 import 'core/navigation/app_link_listener.dart';
+import 'core/navigation/notification_destination.dart';
 import 'core/navigation/app_router.dart';
 import 'core/navigation/app_routes.dart';
 import 'core/theme/dimension_tokens.dart';
@@ -229,8 +230,9 @@ class _MyAppState extends State<MyApp> {
           );
         } else if (type == 'new_message') {
           nav.pushNamed(AppRoutes.messages);
+        } else if (type == 'feed_post_liked') {
+          unawaited(openNotificationTarget(nav, data));
         } else if (type == 'song_liked' ||
-            type == 'feed_post_liked' ||
             type == 'followed_artist_new_upload') {
           nav.pushNamed(AppRoutes.notifications);
         } else if (type == 'new_follower' && data['followerId'] != null) {

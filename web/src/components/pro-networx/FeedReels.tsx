@@ -39,6 +39,7 @@ import { UserSafetyMenu } from '@/components/safety/UserSafetyMenu';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { PostLikesDialog } from './PostLikesDialog';
 import { SharePostDialog } from './SharePostDialog';
 import { PaywallCard } from './PaywallCard';
 
@@ -338,31 +339,42 @@ function RailButton({
   label,
   count,
   onClick,
+  onCountClick,
   disabled,
   children,
 }: {
   label: string;
   count?: number;
   onClick: () => void;
+  onCountClick?: () => void;
   disabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="flex flex-col items-center gap-1 text-white drop-shadow transition active:scale-90 disabled:opacity-60"
-    >
-      <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/35 backdrop-blur">
+    <div className="flex flex-col items-center gap-1 text-white drop-shadow">
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={onClick}
+        disabled={disabled}
+        className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/35 backdrop-blur transition active:scale-90 disabled:opacity-60"
+      >
         {children}
-      </span>
-      {count != null && (
-        <span className="text-xs font-medium tabular-nums">{count}</span>
-      )}
-    </button>
+      </button>
+      {count != null &&
+        (onCountClick ? (
+          <button
+            type="button"
+            className="text-xs font-medium tabular-nums"
+            onClick={onCountClick}
+          >
+            {count}
+          </button>
+        ) : (
+          <span className="text-xs font-medium tabular-nums">{count}</span>
+        ))}
+    </div>
   );
 }
 
@@ -405,6 +417,7 @@ function Reel({
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [likesOpen, setLikesOpen] = useState(false);
   const [showComments, setShowComments] = useState(false);
 
   const propagate = (patch: Partial<DiscoverFeedPost>) => {
@@ -726,6 +739,7 @@ function Reel({
             label={likedByMe ? 'Unlike' : 'Like'}
             count={likeCount}
             onClick={() => void handleToggleLike()}
+            onCountClick={() => setLikesOpen(true)}
             disabled={likeBusy}
           >
             <Heart
@@ -815,6 +829,11 @@ function Reel({
       )}
 
       <SharePostDialog post={post} open={shareOpen} onOpenChange={setShareOpen} />
+      <PostLikesDialog
+        postId={post.id}
+        open={likesOpen}
+        onOpenChange={setLikesOpen}
+      />
     </div>
   );
 }

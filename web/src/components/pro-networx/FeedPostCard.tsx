@@ -15,6 +15,7 @@ import { requireAccount } from '@/lib/require-account';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { PostLikesDialog } from './PostLikesDialog';
 import { SharePostDialog } from './SharePostDialog';
 import { PaywallCard } from './PaywallCard';
 import { useAuth } from '@/contexts/AuthContext';
@@ -38,10 +39,18 @@ interface FeedPostCardProps {
   post: DiscoverFeedPost;
   onChange?: (next: DiscoverFeedPost) => void;
   onHidden?: () => void;
+  /** Open the likes list as soon as the card is shown. */
+  openLikes?: boolean;
   variant?: 'feed' | 'detail';
 }
 
-export function FeedPostCard({ post, onChange, onHidden, variant = 'feed' }: FeedPostCardProps) {
+export function FeedPostCard({
+  post,
+  onChange,
+  onHidden,
+  openLikes = false,
+  variant = 'feed',
+}: FeedPostCardProps) {
   const { profile } = useAuth();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fullscreenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -87,6 +96,7 @@ export function FeedPostCard({ post, onChange, onHidden, variant = 'feed' }: Fee
   const [bookmarkedByMe, setBookmarkedByMe] = useState(post.bookmarkedByMe);
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [likesOpen, setLikesOpen] = useState(openLikes);
 
   const propagate = (patch: Partial<DiscoverFeedPost>) => {
     onChange?.({ ...post, ...patch });
@@ -332,21 +342,30 @@ export function FeedPostCard({ post, onChange, onHidden, variant = 'feed' }: Fee
 
       <div className="p-3 space-y-2">
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleToggleLike}
-            disabled={busy}
-            className="flex items-center gap-1.5 text-sm hover:opacity-80 transition-opacity"
-            aria-label={likedByMe ? 'Unlike' : 'Like'}
-          >
-            <Heart
-              className={cn(
-                'h-5 w-5 transition-colors',
-                likedByMe ? 'fill-red-500 text-red-500' : 'text-foreground',
-              )}
-            />
-            <span className="text-foreground tabular-nums">{likeCount}</span>
-          </button>
+          <div className="flex items-center gap-1.5 text-sm">
+            <button
+              type="button"
+              onClick={handleToggleLike}
+              disabled={busy}
+              className="hover:opacity-80 transition-opacity disabled:opacity-60"
+              aria-label={likedByMe ? 'Unlike' : 'Like'}
+            >
+              <Heart
+                className={cn(
+                  'h-5 w-5 transition-colors',
+                  likedByMe ? 'fill-red-500 text-red-500' : 'text-foreground',
+                )}
+              />
+            </button>
+            <button
+              type="button"
+              className="text-foreground tabular-nums hover:opacity-80"
+              aria-label="See who liked this"
+              onClick={() => setLikesOpen(true)}
+            >
+              {likeCount}
+            </button>
+          </div>
           <button
             type="button"
             onClick={handleToggleComments}
@@ -502,6 +521,11 @@ export function FeedPostCard({ post, onChange, onHidden, variant = 'feed' }: Fee
       </div>
 
       <SharePostDialog post={post} open={shareOpen} onOpenChange={setShareOpen} />
+      <PostLikesDialog
+        postId={post.id}
+        open={likesOpen}
+        onOpenChange={setLikesOpen}
+      />
       {videoOpen && post.mediaType === 'video' && (
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center bg-black"

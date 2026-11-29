@@ -125,7 +125,15 @@ Future<void> openNotificationTarget(
       );
       return;
     case 'feed_post_liked':
-      _openFeed(nav);
+      final postId = _field(data, const ['postId', 'post_id']);
+      if (postId == null) {
+        _openFeed(nav);
+        return;
+      }
+      nav.pushNamed(
+        AppRoutes.feedPost,
+        arguments: {'postId': postId, 'showLikes': true},
+      );
       return;
     case 'content_liked':
       nav.pushNamed(AppRoutes.proMeProfile);

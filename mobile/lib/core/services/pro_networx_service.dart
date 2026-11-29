@@ -261,6 +261,37 @@ class ProNetworxService {
     return const ProSearchResult(people: [], posts: []);
   }
 
+  Future<ProFeedPost?> getFeedPost(String postId) async {
+    final res = await _api.get('discovery/feed/posts/$postId');
+    if (res is Map<String, dynamic>) return ProFeedPost.fromJson(res);
+    return null;
+  }
+
+  Future<({int totalLikes, List<ProFeedPostLike> likes})> listPostLikes(
+    String postId,
+  ) async {
+    final res = await _api.get('discovery/feed/posts/$postId/likes');
+    if (res is Map<String, dynamic>) {
+      final total = res['totalLikes'];
+      final raw = res['likes'];
+      final likes = raw is List
+          ? raw
+              .whereType<Map>()
+              .map(
+                (e) => ProFeedPostLike.fromJson(
+                  e.map((k, v) => MapEntry(k.toString(), v)),
+                ),
+              )
+              .toList()
+          : <ProFeedPostLike>[];
+      return (
+        totalLikes: total is int ? total : int.tryParse('$total') ?? likes.length,
+        likes: likes,
+      );
+    }
+    return (totalLikes: 0, likes: <ProFeedPostLike>[]);
+  }
+
   Future<void> likePost(String postId) async {
     await _api.post('discovery/feed/posts/$postId/like', null);
   }

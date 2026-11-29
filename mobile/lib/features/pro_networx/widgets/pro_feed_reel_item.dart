@@ -15,6 +15,7 @@ import '../../../core/services/pro_networx_service.dart';
 import '../../../core/services/users_service.dart';
 import '../../../widgets/safety/report_block_sheet.dart';
 import 'pro_network_paywall_sheet.dart';
+import 'feed_post_likes_sheet.dart';
 import 'reel_media.dart';
 import 'share_post_sheet.dart';
 
@@ -451,6 +452,7 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                 label: '${post.likeCount}',
                 tooltip: post.likedByMe ? 'Unlike' : 'Like',
                 onTap: _busy ? null : _toggleLike,
+                onLabelTap: () => showFeedPostLikes(context, post),
               ),
               _RailButton(
                 icon: Icons.mode_comment_outlined,
@@ -517,6 +519,7 @@ class _RailButton extends StatelessWidget {
   const _RailButton({
     required this.icon,
     required this.onTap,
+    this.onLabelTap,
     this.label,
     this.tooltip,
     this.color = Colors.white,
@@ -524,29 +527,34 @@ class _RailButton extends StatelessWidget {
 
   final IconData icon;
   final VoidCallback? onTap;
+  final VoidCallback? onLabelTap;
   final String? label;
   final String? tooltip;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final button = InkResponse(
-      onTap: onTap,
-      radius: 28,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
+    final button = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkResponse(
+            onTap: onTap,
+            radius: 28,
+            child: Icon(
               icon,
               size: 32,
               color: color,
               shadows: const [Shadow(blurRadius: 10, color: Colors.black87)],
             ),
-            if (label != null) ...[
-              const SizedBox(height: 2),
-              Text(
+          ),
+          if (label != null) ...[
+            const SizedBox(height: 2),
+            GestureDetector(
+              onTap: onLabelTap ?? onTap,
+              behavior: HitTestBehavior.opaque,
+              child: Text(
                 label!,
                 style: const TextStyle(
                   color: Colors.white,
@@ -555,9 +563,9 @@ class _RailButton extends StatelessWidget {
                   shadows: [Shadow(blurRadius: 8, color: Colors.black87)],
                 ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
     return tooltip == null ? button : Tooltip(message: tooltip!, child: button);

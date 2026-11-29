@@ -37,6 +37,7 @@ function notificationHref(notification: Notification): string | null {
   const playId = meta(notification, 'playId', 'play_id');
   const songId = meta(notification, 'songId', 'song_id');
   const artistId = meta(notification, 'artistId', 'artist_id');
+  const postId = meta(notification, 'postId', 'post_id');
   const senderId = meta(notification, 'senderId', 'sender_id');
   const followerId = meta(notification, 'followerId', 'follower_id');
   const requestId = meta(notification, 'requestId', 'request_id');
@@ -70,7 +71,9 @@ function notificationHref(notification: Notification): string | null {
     case 'followed_artist_new_upload':
       return artistId ? `/artist/${encodeURIComponent(artistId)}` : '/listen';
     case 'feed_post_liked':
-      return '/social';
+      return postId
+        ? `/social/post/${encodeURIComponent(postId)}?likes=1`
+        : '/social';
     case 'content_liked':
       return '/pro-networx/me';
     case 'job_application':

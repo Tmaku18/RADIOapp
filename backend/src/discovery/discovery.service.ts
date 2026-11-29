@@ -1542,6 +1542,109 @@ export class DiscoveryService {
     return { items, nextCursor };
   }
 
+  /** One post in the same shape as a feed item. Null when it is gone. */
+  async getFeedPost(
+    postId: string,
+    viewerUserId?: string | null,
+  ): Promise<DiscoverFeedPost | null> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('discover_feed_posts')
+      .select(
+        `
+        id,
+        author_user_id,
+        image_url,
+        audio_url,
+        caption,
+        created_at,
+        users!author_user_id(display_name, username, avatar_url, headline)
+      `,
+      )
+      .eq('id', postId)
+      .maybeSingle();
+    if (error) throw new Error(`Failed to load post: ${error.message}`);
+    if (!data) return null;
+    const hydrated = await this.filterBlockedPosts(
+      await this.hydrateFeedPosts([data], viewerUserId ?? null),
+      viewerUserId ?? null,
+    );
+    return hydrated[0] ?? null;
+  }
+
+  /** People who liked a post, newest first. */
+  async listFeedPostLikes(
+    postId: string,
+    limit = 100,
+  ): Promise<{
+    postId: string;
+    totalLikes: number;
+    likes: Array<{
+      userId: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+      likedAt: string | null;
+    }>;
+  }> {
+    const supabase = getSupabaseClient();
+    const capped = Math.min(Math.max(limit, 1), 200);
+    const { count, error: countError } = await supabase
+      .from('discover_feed_post_likes')
+      .select('*', { count: 'exact', head: true })
+      .eq('post_id', postId);
+    if (countError) {
+      throw new Error(`Failed to count post likes: ${countError.message}`);
+    }
+    const { data: likeRows, error } = await supabase
+      .from('discover_feed_post_likes')
+      .select('user_id, created_at')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: false })
+      .limit(capped);
+    if (error) throw new Error(`Failed to load post likes: ${error.message}`);
+    const rows = (likeRows ?? []) as Array<{
+      user_id: string;
+      created_at: string | null;
+    }>;
+    const userIds = [...new Set(rows.map((row) => row.user_id).filter(Boolean))];
+    const usersById = new Map<
+      string,
+      { displayName: string | null; avatarUrl: string | null }
+    >();
+    if (userIds.length > 0) {
+      const { data: userRows, error: usersError } = await supabase
+        .from('users')
+        .select('id, display_name, avatar_url')
+        .in('id', userIds);
+      if (usersError) {
+        throw new Error(`Failed to load like users: ${usersError.message}`);
+      }
+      for (const user of (userRows ?? []) as Array<{
+        id: string;
+        display_name: string | null;
+        avatar_url: string | null;
+      }>) {
+        usersById.set(user.id, {
+          displayName: user.display_name ?? null,
+          avatarUrl: user.avatar_url ?? null,
+        });
+      }
+    }
+    return {
+      postId,
+      totalLikes: count ?? rows.length,
+      likes: rows.map((row) => {
+        const user = usersById.get(row.user_id);
+        return {
+          userId: row.user_id,
+          displayName: user?.displayName ?? null,
+          avatarUrl: user?.avatarUrl ?? null,
+          likedAt: row.created_at,
+        };
+      }),
+    };
+  }
+
   /**
    * Engagement with time decay. Reported posts drop to the bottom of the page.
    */
@@ -1760,8 +1863,8 @@ export class DiscoveryService {
         type: 'feed_post_liked',
         postId,
         likerId: likerUserId,
-        action: 'open_notifications',
-        route: '/notifications',
+        action: 'open_post',
+        route: `/social/post/${postId}?likes=1`,
       },
     });
   }

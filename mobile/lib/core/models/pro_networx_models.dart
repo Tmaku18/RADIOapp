@@ -378,6 +378,29 @@ class ProFeedPost {
   }
 }
 
+class ProFeedPostLike {
+  final String userId;
+  final String? displayName;
+  final String? avatarUrl;
+  final String? likedAt;
+
+  const ProFeedPostLike({
+    required this.userId,
+    this.displayName,
+    this.avatarUrl,
+    this.likedAt,
+  });
+
+  factory ProFeedPostLike.fromJson(Map<String, dynamic> json) {
+    return ProFeedPostLike(
+      userId: (json['userId'] ?? '').toString(),
+      displayName: json['displayName']?.toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
+      likedAt: json['likedAt']?.toString(),
+    );
+  }
+}
+
 class ProFeedComment {
   final String id;
   final String postId;

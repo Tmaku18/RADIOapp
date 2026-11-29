@@ -1154,6 +1154,19 @@ export const discoveryApi = {
       '/discovery/feed',
       { params },
     ),
+  getFeedPost: (postId: string) =>
+    api.get<DiscoverFeedPost>(`/discovery/feed/posts/${postId}`),
+  listPostLikes: (postId: string) =>
+    api.get<{
+      postId: string;
+      totalLikes: number;
+      likes: Array<{
+        userId: string;
+        displayName: string | null;
+        avatarUrl: string | null;
+        likedAt: string | null;
+      }>;
+    }>(`/discovery/feed/posts/${postId}/likes`),
   likePost: (postId: string) =>
     api.post<{ ok: true }>(`/discovery/feed/posts/${postId}/like`),
   unlikePost: (postId: string) =>

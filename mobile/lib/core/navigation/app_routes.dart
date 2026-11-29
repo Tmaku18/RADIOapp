@@ -60,6 +60,8 @@ class AppRoutes {
   static const proNetworxLanding = '/pro-networx';
   static const proNetworxShell = '/pro-networx/shell';
   static const proNetworxExploreDetail = '/pro-networx/explore-detail';
+  /// One feed post, opened from a like notification.
+  static const feedPost = '/feed/post';
   static const proNetworxServiceDetail = '/pro-networx/service-detail';
   static const proNetworxMyServices = '/pro-networx/my-services';
   /// Pro-Radio on-demand hub (subscription, playlists, queue controls).

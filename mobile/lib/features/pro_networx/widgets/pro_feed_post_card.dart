@@ -11,6 +11,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/pro_networx_service.dart';
 import '../../../core/services/users_service.dart';
 import 'feed_post_audio.dart';
+import 'feed_post_likes_sheet.dart';
 import 'feed_post_video.dart';
 import 'pro_network_paywall_sheet.dart';
 import 'share_post_sheet.dart';
@@ -412,7 +413,16 @@ class _ProFeedPostCardState extends State<ProFeedPostCard> {
                       ),
                       onPressed: _busy ? null : _toggleLike,
                     ),
-                    Text('${post.likeCount}'),
+                    GestureDetector(
+                      onTap: () => showFeedPostLikes(context, post),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 2,
+                        ),
+                        child: Text('${post.likeCount}'),
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     IconButton(
                       icon: const Icon(Icons.mode_comment_outlined),

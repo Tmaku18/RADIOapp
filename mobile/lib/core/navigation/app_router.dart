@@ -19,6 +19,7 @@ import '../../features/payment/payment_screen.dart';
 import '../../features/player/player_screen.dart';
 import '../../features/pro_networx/pro_directory_screen.dart';
 import '../../features/pro_networx/pro_explore_detail_screen.dart';
+import '../../features/social/feed_post_screen.dart';
 import '../../features/pro_networx/pro_me_profile_screen.dart';
 import '../../features/pro_networx/pro_my_services_screen.dart';
 import '../../features/pro_networx/pro_networx_landing_screen.dart';
@@ -142,6 +143,16 @@ class AppRouter {
         final initialTab = args is int ? args : 0;
         return _route(
           ProNetworxShellScreen(initialTab: initialTab),
+          settings,
+        );
+      case AppRoutes.feedPost:
+        final feedPostId = args is Map
+            ? args['postId']?.toString()
+            : args?.toString();
+        final showLikes = args is Map && args['showLikes'] == true;
+        if (feedPostId == null || feedPostId.isEmpty) return _unknown(settings);
+        return _route(
+          FeedPostScreen(postId: feedPostId, showLikes: showLikes),
           settings,
         );
       case AppRoutes.proNetworxExploreDetail:

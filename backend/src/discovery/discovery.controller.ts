@@ -5,6 +5,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -319,6 +320,31 @@ export class DiscoveryController {
       limit,
       cursor: cursor || undefined,
     });
+  }
+
+  /** One feed post, for a like notification or a shared link. */
+  @Public()
+  @Get('feed/posts/:id')
+  async getFeedPost(
+    @CurrentUser() user: FirebaseUser | undefined,
+    @Param('id') postId: string,
+  ) {
+    const viewerUserId = user?.uid
+      ? await this.tryUserId(user.uid)
+      : undefined;
+    const post = await this.discovery.getFeedPost(postId, viewerUserId);
+    if (!post) throw new NotFoundException('Post not found');
+    return post;
+  }
+
+  /** People who liked a feed post, newest first. */
+  @Get('feed/posts/:id/likes')
+  async listFeedPostLikes(
+    @Param('id') postId: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    const limit = limitStr ? parseInt(limitStr, 10) || 100 : 100;
+    return this.discovery.listFeedPostLikes(postId, limit);
   }
 
   /** List comments on a feed post. */
