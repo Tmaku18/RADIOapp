@@ -71,6 +71,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
   final ScrollController _scrollController = ScrollController();
   int _page = 0;
   _FeedTab _tab = _FeedTab.reels;
+  double _tabDrag = 0;
   final List<ProFeedPost> _posts = [];
   String? _nextCursor;
   bool _loading = true;
@@ -122,6 +123,25 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     setState(() => _tab = tab);
     _publishChrome();
     unawaited(_fillIfSparse());
+  }
+
+  /// Reels sits to the left of Photos. A left swipe opens Photos; a right
+  /// swipe opens Reels. Vertical scrolling still moves through the posts.
+  void _onTabDragStart(DragStartDetails _) {
+    _tabDrag = 0;
+  }
+
+  void _onTabDragUpdate(DragUpdateDetails details) {
+    _tabDrag += details.delta.dx;
+  }
+
+  void _onTabDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_tab == _FeedTab.reels && (_tabDrag < -56 || velocity < -350)) {
+      _selectTab(_FeedTab.photos);
+    } else if (_tab == _FeedTab.photos && (_tabDrag > 56 || velocity > 350)) {
+      _selectTab(_FeedTab.reels);
+    }
   }
 
   void _onExternalRefresh() {
@@ -239,19 +259,24 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     final reels = _tab == _FeedTab.reels;
     final top = immersive ? MediaQuery.paddingOf(context).top + 8 : 8.0;
 
-    final body = IndexedStack(
-      index: reels ? 0 : 1,
-      sizing: StackFit.expand,
-      children: [
-        FeedMediaPlayback(
-          active: widget.isActive && reels,
-          child: _reelsLayout(top: top, immersive: immersive),
-        ),
-        FeedMediaPlayback(
-          active: widget.isActive && !reels,
-          child: _photosLayout(immersive: immersive),
-        ),
-      ],
+    final body = GestureDetector(
+      onHorizontalDragStart: _onTabDragStart,
+      onHorizontalDragUpdate: _onTabDragUpdate,
+      onHorizontalDragEnd: _onTabDragEnd,
+      child: IndexedStack(
+        index: reels ? 0 : 1,
+        sizing: StackFit.expand,
+        children: [
+          FeedMediaPlayback(
+            active: widget.isActive && reels,
+            child: _reelsLayout(top: top, immersive: immersive),
+          ),
+          FeedMediaPlayback(
+            active: widget.isActive && !reels,
+            child: _photosLayout(immersive: immersive),
+          ),
+        ],
+      ),
     );
 
     if (widget.embeddedInProShell || !reels) return body;
@@ -385,6 +410,9 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
       onRefresh: () => _load(refresh: true),
       child: ListView.builder(
         controller: _scrollController,
+        // The header already clears the status bar. The default list padding
+        // adds that inset again, which left a black band above the first card.
+        padding: EdgeInsets.zero,
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: photos.length + (_loadingMore ? 1 : 0),
         itemBuilder: (_, i) {

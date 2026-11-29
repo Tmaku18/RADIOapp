@@ -203,6 +203,22 @@ void main() {
     expect(find.text('Video Author'), findsOneWidget);
     expect(find.byType(ProFeedPostCard), findsNothing);
 
+    await tester.fling(
+      find.byType(SocialFeedScreen),
+      const Offset(-320, 0),
+      1200,
+    );
+    await tester.pump();
+    expect(find.text('Photo Author'), findsOneWidget);
+
+    await tester.fling(
+      find.byType(SocialFeedScreen),
+      const Offset(320, 0),
+      1200,
+    );
+    await tester.pump();
+    expect(find.text('Video Author'), findsOneWidget);
+
     await _disposeFeed(tester);
   });
 }
