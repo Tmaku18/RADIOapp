@@ -4,12 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models/pro_networx_models.dart';
-import '../../core/navigation/app_routes.dart';
 import '../../core/navigation/home_tab_intent.dart';
 import '../../core/services/pro_networx_service.dart';
 import '../../core/theme/dimension_tokens.dart';
 import '../pro_networx/pro_create_post_screen.dart';
-import '../pro_networx/pro_networx_shell_screen.dart';
 import '../pro_networx/widgets/feed_post_video.dart';
 import '../pro_networx/widgets/pro_feed_post_card.dart';
 import '../pro_networx/widgets/pro_feed_reel_item.dart';
@@ -32,8 +30,8 @@ enum _FeedTab { reels, photos }
 /// Networks Radio Feed tab. Reels is a full-screen video pager. Photos is the
 /// scrolling card list (photos and audio), like an Instagram home feed.
 ///
-/// Posts come from Pro-Networx create-post and Discover create-video. Listeners
-/// and artists can like/comment here; create via Post or Discover create video.
+/// Listeners and artists can like and comment here. Post opens the upload
+/// screen so a photo, video, or audio track can be shared without leaving Feed.
 class SocialFeedScreen extends StatefulWidget {
   const SocialFeedScreen({
     super.key,
@@ -239,17 +237,10 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
   }
 
   Future<void> _openProNetworxToPost() async {
-    if (widget.embeddedInProShell) {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const ProCreatePostScreen()));
-      if (mounted) await _load(refresh: true);
-      return;
-    }
-    Navigator.of(context).pushNamed(
-      AppRoutes.proNetworxShell,
-      arguments: ProNetworxShellScreen.tabDiscover,
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const ProCreatePostScreen()));
+    if (mounted) await _load(refresh: true);
   }
 
   @override

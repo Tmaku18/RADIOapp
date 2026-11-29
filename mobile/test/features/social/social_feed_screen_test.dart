@@ -219,6 +219,12 @@ void main() {
     await tester.pump();
     expect(find.text('Video Author'), findsOneWidget);
 
+    await tester.tap(find.text('Post'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('New post'), findsOneWidget);
+    expect(find.text('Tap to add a photo, video, or audio'), findsOneWidget);
+
     await _disposeFeed(tester);
   });
 }
