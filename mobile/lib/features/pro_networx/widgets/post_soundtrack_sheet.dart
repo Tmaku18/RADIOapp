@@ -51,6 +51,8 @@ class _PostSoundtrackSheetState extends State<PostSoundtrackSheet> {
   String? _error;
   bool _canUseFullSong = false;
   bool _betaFree = false;
+  bool _heldRadio = false;
+  int _previewGen = 0;
   List<SoundtrackSongOption> _songs = const [];
   SoundtrackSongOption? _song;
   RangeValues? _range;
@@ -88,28 +90,60 @@ class _PostSoundtrackSheetState extends State<PostSoundtrackSheet> {
   }
 
   void _stopPreview() {
+    _previewGen++;
     unawaited(_preview.stop());
-    if (AudioPlayerService.isReady) {
+    if (_heldRadio && AudioPlayerService.isReady) {
+      _heldRadio = false;
       AudioPlayerService.handler.releaseExternalAudio();
     }
   }
 
+  /// The radio player keeps the iOS audio unit even while muted. Stop that
+  /// unit so this preview is what comes out of the speaker.
+  Future<void> _claimSpeaker() async {
+    if (!AudioPlayerService.isReady) return;
+    final handler = AudioPlayerService.handler;
+    if (!_heldRadio) {
+      handler.holdForExternalAudio();
+      _heldRadio = true;
+    }
+    if (!handler.userPaused) {
+      await handler.setUserPaused(true);
+    }
+    await handler.releasePlaybackForCapture();
+  }
+
   Future<void> _previewWindow(String url, double start, double end) async {
-    if (url.isEmpty) return;
+    if (url.isEmpty) {
+      _showPreviewError();
+      return;
+    }
+    final gen = ++_previewGen;
     try {
-      if (AudioPlayerService.isReady) {
-        AudioPlayerService.handler.holdForExternalAudio();
-      }
+      await _claimSpeaker();
+      if (!mounted || gen != _previewGen) return;
+      await _preview.stop();
       await _preview.setUrl(url);
-      await _preview.seek(Duration(milliseconds: (start * 1000).round()));
+      await _preview.setVolume(1);
+      final at = Duration(milliseconds: (start * 1000).round());
+      if (at > Duration.zero) {
+        await _preview.seek(at);
+      }
+      if (!mounted || gen != _previewGen) return;
       await _preview.play();
       final length = (end - start).clamp(1, 60);
       await Future<void>.delayed(Duration(milliseconds: (length * 1000).round()));
-      if (!mounted) return;
+      if (!mounted || gen != _previewGen) return;
       await _preview.pause();
     } catch (_) {
-      // A failed preview should not block choosing the window.
+      if (mounted && gen == _previewGen) _showPreviewError();
     }
+  }
+
+  void _showPreviewError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not play that part.')),
+    );
   }
 
   void _openSong(SoundtrackSongOption song) {
@@ -370,7 +404,7 @@ class _PostSoundtrackSheetState extends State<PostSoundtrackSheet> {
               ),
           ],
         ),
-        if (_canUseFullSong)
+        if (_canUseFullSong && (song.audioUrl ?? '').isNotEmpty)
           TextButton(
             onPressed: () => _previewWindow(
               song.audioUrl ?? '',

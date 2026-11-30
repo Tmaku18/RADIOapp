@@ -21,6 +21,7 @@ import {
 import { FeedRankingService } from './feed-ranking.service';
 import { ProRadioSubscriptionService } from '../pro-radio-subscription/pro-radio-subscription.service';
 import { clampFullSongWindow } from './soundtrack-window';
+import { signSongAudioUrl } from '../common/song-audio.util';
 import { UsersService } from '../users/users.service';
 import { isActionFlood } from '../common/vote-integrity';
 import { PushNotificationService } from '../push-notifications/push-notification.service';
@@ -2547,30 +2548,37 @@ export class DiscoveryService {
       )
       .in('id', ids);
     if (error) throw new Error(`Failed to load liked songs: ${error.message}`);
-    const songs = ((data ?? []) as any[]).map((song) => {
-      const discoverStart = Number(song.discover_clip_start_seconds ?? 0) || 0;
-      const discoverEndRaw = Number(song.discover_clip_end_seconds ?? 0) || 0;
-      const sampleStart = Number(song.sample_start_seconds ?? 0) || 0;
-      const sampleEndRaw = Number(song.sample_end_seconds ?? 0) || 0;
-      return {
-        songId: song.id as string,
-        title: (song.title as string) || 'Untitled',
-        artistId: (song.artist_id as string | null) ?? null,
-        artistName: (song.artist_name as string) || 'Artist',
-        durationSeconds: Number(song.duration_seconds ?? 0) || 0,
-        discoverClipUrl: (song.discover_clip_url as string | null) ?? null,
-        discoverStartSeconds: discoverStart,
-        discoverEndSeconds:
-          discoverEndRaw > discoverStart ? discoverEndRaw : discoverStart + 15,
-        sampleUrl: (song.sample_url as string | null) ?? null,
-        sampleStartSeconds: sampleStart,
-        sampleEndSeconds:
-          sampleEndRaw > sampleStart ? sampleEndRaw : sampleStart + 30,
-        audioUrl: access.hasAccess
-          ? ((song.audio_url as string | null) ?? null)
-          : null,
-      };
-    });
+    const songs = await Promise.all(
+      ((data ?? []) as any[]).map(async (song) => {
+        const discoverStart = Number(song.discover_clip_start_seconds ?? 0) || 0;
+        const discoverEndRaw = Number(song.discover_clip_end_seconds ?? 0) || 0;
+        const sampleStart = Number(song.sample_start_seconds ?? 0) || 0;
+        const sampleEndRaw = Number(song.sample_end_seconds ?? 0) || 0;
+        const [discoverClipUrl, sampleUrl, audioUrl] = await Promise.all([
+          signSongAudioUrl((song.discover_clip_url as string | null) ?? null),
+          signSongAudioUrl((song.sample_url as string | null) ?? null),
+          access.hasAccess
+            ? signSongAudioUrl((song.audio_url as string | null) ?? null)
+            : Promise.resolve(null),
+        ]);
+        return {
+          songId: song.id as string,
+          title: (song.title as string) || 'Untitled',
+          artistId: (song.artist_id as string | null) ?? null,
+          artistName: (song.artist_name as string) || 'Artist',
+          durationSeconds: Number(song.duration_seconds ?? 0) || 0,
+          discoverClipUrl,
+          discoverStartSeconds: discoverStart,
+          discoverEndSeconds:
+            discoverEndRaw > discoverStart ? discoverEndRaw : discoverStart + 15,
+          sampleUrl,
+          sampleStartSeconds: sampleStart,
+          sampleEndSeconds:
+            sampleEndRaw > sampleStart ? sampleEndRaw : sampleStart + 30,
+          audioUrl,
+        };
+      }),
+    );
     songs.sort((a, b) => a.title.localeCompare(b.title));
     return {
       canUseFullSong: access.hasAccess,
