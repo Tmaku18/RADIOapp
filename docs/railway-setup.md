@@ -49,7 +49,8 @@ Set in Railway Dashboard → **RadioApp** → **backend** → **Variables**, or 
 | `EMAIL_PROVIDER` / `EMAIL_FROM` / `RESEND_API_KEY` or `SENDGRID_API_KEY` | Transactional + broadcast email | Without these, email is only logged |
 | `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET_*` / `R2_PUBLIC_BASE_URL` | Optional Cloudflare R2 media storage | `R2_BUCKET_SONGS`, `_ARTWORK`, `_AVATARS`, `_FEED`, or one `R2_BUCKET_PUBLIC` |
 | `ACRCLOUD_HOST` / `ACRCLOUD_ACCESS_KEY` / `ACRCLOUD_ACCESS_SECRET` | Copyright screening on upload | `COPYRIGHT_CHECK_ENABLED`, `COPYRIGHT_MATCH_THRESHOLD` |
-| `GOOGLE_VISION_API_KEY` | Image moderation | `IMAGE_MODERATION_ENABLED` |
+| `GOOGLE_VISION_API_KEY` | SafeSearch for feed photos and video frames. Without it, screening is skipped | `IMAGE_MODERATION_ENABLED` |
+| `FEED_REPORT_HIDE_THRESHOLD` | Distinct reports before a feed post is hidden | Default `3` |
 | `ELEVENLABS_API_KEY` | Lyrics alignment + STT captions | [elevenlabs.io](https://elevenlabs.io) |
 | `ELEVENLABS_STT_MODEL_ID` | Optional STT model | default `scribe_v1` |
 | `BETA_ALL_FREE` | Unlocks every subscription feature | Defaults to `false`; set `true` only for beta |

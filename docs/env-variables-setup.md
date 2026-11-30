@@ -39,7 +39,8 @@ Set these on the Railway **backend** service (Dashboard → project → **backen
 - Sign-in codes: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `MFA_CODE_PEPPER`
 - `ELEVENLABS_API_KEY` — synced lyrics force-alignment + STT auto-captions ([ElevenLabs](https://elevenlabs.io)); `ELEVENLABS_STT_MODEL_ID` optional (default `scribe_v1`)
 - `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET` — copyright detection
-- `GOOGLE_VISION_API_KEY` — image moderation
+- `GOOGLE_VISION_API_KEY` — SafeSearch for feed photos and sampled video frames. Leave it empty and screening does nothing. `IMAGE_MODERATION_ENABLED` defaults to true
+- `FEED_REPORT_HIDE_THRESHOLD` — distinct reporters before a feed post is hidden for review (default `3`)
 - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN`, `CLOUDFLARE_STREAM_CUSTOMER_CODE`, `CLOUDFLARE_STREAM_WEBHOOK_SECRET` — live streaming
 - `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` or `SENDGRID_API_KEY`
 - `SENTRY_DSN` (optional)

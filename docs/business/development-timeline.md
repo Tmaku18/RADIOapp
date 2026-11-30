@@ -193,5 +193,6 @@ A local import was merged with `origin/main` on 2026-07-19 (`b7a3f9a8`, `1f0781d
 | 1.0.97 | 126 | Slide-to-zoom camera, discounted placement packs, admin queue reorder |
 | 1.0.98 | 127 | Lock-screen votes, new placement tiles, artist home stats, Refinery mutes the radio |
 | 1.0.99 | 128–133 | Guest browsing, per-song Comments, Dynamic Island mute and votes, swipe-to-close player, lock-screen song updates |
+| 1.0.99 | 134–143 | Ranked Discover and Feed, song posts and tags, seekable samples, feed screening and auto-hide, lock-screen card dismiss |
 
-Current: **`1.0.99+133`** in [`mobile/pubspec.yaml`](../../mobile/pubspec.yaml).
+Current: **`1.0.99+143`** in [`mobile/pubspec.yaml`](../../mobile/pubspec.yaml).

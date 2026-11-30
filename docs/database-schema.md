@@ -679,6 +679,8 @@ Column lists are abbreviated; see the numbered migration for full definitions.
 | `song_purchases` | 071, 118 | Song/beat sales; `store`, `store_transaction_id` for App Store / Google Play |
 | `refinery_reviews`, `refinery_custom_questions`, `reviewers`, `refinery_comments` | 015, 057 | The Refinery |
 | `discover_song_likes`, `discover_swipes` | 035, 083 | Discover swipe deck |
+| `discover_interaction_events`, `user_discover_preferences`, `song_discover_stats` | 151 | Ranked Discover deck: listens and skips, genre scores, deck reset |
+| `feed_interaction_events`, `user_feed_preferences`, `post_feed_stats` | 151 | Ranked social feed from watch time, likes, and comments |
 
 **Subscriptions**
 
@@ -693,7 +695,8 @@ Column lists are abbreviated; see the numbered migration for full definitions.
 | Table | Migration | Purpose / key columns |
 |---|---|---|
 | `user_follows` | 034 | Follows between any users |
-| `discover_feed_posts` (+ `_comments`, `_likes`, `_bookmarks`, `_reports`) | 024, 062, 083, 096, 115 | Social feed; `audio_url` added in 115 |
+| `discover_feed_posts` (+ `_comments`, `_likes`, `_bookmarks`, `_reports`) | 024, 062, 083, 096, 115, 152, 153 | Social feed. `audio_url` in 115. Soundtrack window and `video_muted` in 152. `moderation_status` (`visible`, `hidden_review`, `removed`) and `hidden_at` in 153. A trigger stops clients from changing moderation status |
+| `discover_feed_post_tags` | 152 | People tagged on a feed post (`post_id`, `tagged_user_id`) |
 | `service_messages`, `message_reactions`, `message_reads` | 008, 033 | Direct messages |
 | `dm_conversation_accepts` | 124 | Message-request acceptance (`user_id`, `other_user_id`) |
 | `user_blocks`, `user_reports` | 096 | Blocking and user reports |

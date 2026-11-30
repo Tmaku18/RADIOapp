@@ -17,11 +17,11 @@ This document is a single reference for all platform features across web, mobile
 | **Multiple stations** | Genre stations (Ready Now, New School / Old School / Clean Rap, Hip Hop, R&B, Pop, Rock, Metal, Country, EDM, Kids Friendly, Podcasts, and more); the player reopens the last station | ✅ | ✅ | Station-scoped queues and state |
 | **Hard live sync** | Playing clients follow the server's current song and position; station switches cannot be overwritten by the previous station | ✅ | ✅ | `web/src/lib/radio-sync.ts`, `mobile/lib/core/radio/radio_sync.dart` |
 | **Continuous playback** | Auto-advance with server-driven rotation; listeners cannot skip core radio | ✅ | ✅ | Radio service + play decision log |
-| **Mute that sticks** | Mute/unmute stays on through song changes and station switches; radio auto-mutes while a clip, feed video, livestream, or Refinery song plays | ✅ | ✅ | — |
-| **Full player** | Album art with tilt and fire/poop reaction effects, synced lyrics, Up Next queue, equalizer bars, song stories, share menu | ✅ | ✅ | — |
+| **Mute that sticks** | Mute/unmute stays on through song changes and station switches; radio auto-mutes while a clip, feed video, livestream, or Refinery song plays. Feed audio can play on the Feed tab and the radio resumes when you leave. The mini player can take the radio back. Starting a post silences both | ✅ | ✅ | `playback_preferences.dart` (mobile) |
+| **Full player** | Album art with tilt and fire/poop reaction effects, synced lyrics, Up Next queue, equalizer bars, song stories, share menu. Fire and pass sit beside play. Full songs and 30-second samples seek in this same player | ✅ | ✅ | `playback-seek.ts`, `sample_seek.dart` |
 | **Mini player / bottom bar** | Persistent glass radio bar across the app; web bar shows fire and poop votes; mobile bar opens the full player on a drag, and a downward swipe closes it | ✅ | ✅ | — |
 | **Background playback** | Radio keeps playing in other tabs (web) and when the app is backgrounded (mobile) | ✅ | ✅ | — |
-| **Lock screen / Now Playing** | Media session with cover art; iOS Now Playing widget and Live Activity (Dynamic Island) with mute and fire/pass votes | ✅ (media session) | ✅ | — |
+| **Lock screen / Now Playing** | Media session with cover art; iOS Now Playing widget and Live Activity (Dynamic Island) with mute and fire/pass votes. Pausing dismisses the live card; swiping it away stops the station | ✅ (media session) | ✅ | — |
 | **Android Auto** | Station list in Android Auto | — | ✅ | — |
 | **Listening tools** | Sleep timer, recent listening, and favorites saved on the phone (Settings → Listening) | — | ✅ | `GET/POST /growth/history`, `GET /growth/favorites` |
 | **Heartbeat (proof-of-listening)** | Listening heartbeat for Prospectors; gates Yield and play verification | ✅ | ✅ | `POST /radio/heartbeat`, `POST /radio/presence` |
@@ -58,7 +58,7 @@ This document is a single reference for all platform features across web, mobile
 | Feature | Description | Web | Mobile | Backend |
 |--------|-------------|-----|--------|---------|
 | **Ripples (likes)** | Like/unlike songs; drives "By Likes" leaderboard and library | ✅ | ✅ | `POST/DELETE /songs/:id/like` |
-| **Song favorites (stars)** | Star a song separately from fire likes; favorites list in the library | ✅ (view/remove) | ✅ | `POST/DELETE /songs/:id/favorite`, `GET /songs/favorites` |
+| **Song favorites (stars)** | Star a song separately from fire likes; favorites list in the library. On the player the star is a play alert for a favorite artist | ✅ (view/remove) | ✅ | `POST/DELETE /songs/:id/favorite`, `GET /songs/favorites` |
 | **Favorite artists** | Favorite an artist to get radio-only alerts when they play | — | ✅ | `POST/DELETE /users/:id/favorite` |
 | **Radio reactions** | Per-play **fire** / **poop** vote with an album aura or splat effect; one vote per play, changeable | ✅ | ✅ | `POST /leaderboard/songs/:id/like` + `reaction` |
 | **1–10 rating** | Rate the song on air from the player's more menu | ✅ | ✅ | `GET/POST /songs/:id/rating`, `song_listener_ratings` |
@@ -91,12 +91,12 @@ This document is a single reference for all platform features across web, mobile
 | **Song Comments** | Per-song comment thread beside Live Chat; comments return the next time the song plays | ✅ | ✅ | `GET /chat/comments` |
 | **Emoji reactions** | Reactions in chat | ✅ | ✅ | `POST /chat/emoji` |
 | **Chat archival** | Hourly archive of messages older than 24h | — | — | `tasks/cleanup.service.ts`, `archive_old_chat_messages` |
-| **Feed posts** | Photo, video (up to 5 minutes), and audio posts with optional cover; like, comment, bookmark, report; full-screen video with swipe to close | ✅ | ✅ | `discovery/feed*` endpoints |
+| **Feed posts** | Photo, video (up to 5 minutes), and audio posts with optional cover; like, comment, bookmark, report. Reels and Photos slide into each other. A post can use a liked song, a cropped photo, and tagged people. Videos are SafeSearch-checked before publish. Three distinct reports hide a post until an admin restores or deletes it. The author still sees their own hidden post | ✅ | ✅ | `discovery/feed*` endpoints, `moderation_status` |
 | **Follow / followers** | Follow users and artists; followers, following, friends lists | ✅ | ✅ | `/users/:id/follow*`, `/artists/:artistId/follow` |
 | **Block / report users** | Block, unblock, report; Settings → Blocked accounts | ✅ | ✅ | `/users/:id/block`, `/users/:id/report`, `GET /users/me/blocks` |
 | **Invite friends** | Invite by text, email, or the share sheet; referral codes | — | ✅ | `GET /growth/referrals/me`, `POST /growth/referrals/claim` |
 | **Artist profile sharing** | Share links open `https://www.networxradio.com/open/artists/:id`; guests can view the page, which offers "Open in the NetworX app" | ✅ | ✅ | Public artist endpoints; App Links / Universal Links |
-| **Radio share links** | Share the station on air or the artist playing | ✅ | ✅ | `/radio/[stationId]`, `/song/[id]` |
+| **Radio share links** | Share the station on air or the artist playing. Share texts, link previews, and the TestFlight invite say what NETWORX is | ✅ | ✅ | `/radio/[stationId]`, `/song/[id]`, `share-brief.ts` |
 
 ---
 
@@ -124,7 +124,7 @@ This document is a single reference for all platform features across web, mobile
 | **Up Next** | Artist is told their song plays in about 5 minutes and 1 minute (4-hour cooldown, daily cap) | — | ✅ | `scheduleUpcomingPlayNotification()` |
 | **Live Now** | Artist is told their song is playing | — | ✅ | `sendLiveNowNotification()` |
 | **Followed / favorite artist alerts** | Followers hear when an artist is up next, on air, or uploads a new song | — | ✅ | `notifyFollowersArtist*()` |
-| **Social alerts** | New follower, song liked, feed post liked, new message, message request | ✅ (in-app) | ✅ | Notifications + push |
+| **Social alerts** | New follower, song liked, feed post liked, new message, message request, and a note when your post is hidden for review | ✅ (in-app) | ✅ | Notifications + push |
 | **FCM push** | Firebase Cloud Messaging with APNs; pushes queued with BullMQ; taps deep-link to the player, analytics, watch live, DMs, or profiles | — | ✅ | `push-notifications` module, `push-queue.service.ts` |
 | **App update prompts** | Soft/force update from `app_releases`; admin can broadcast | — | ✅ | `GET /app/version`, `POST /admin/app-releases` |
 | **In-app inbox** | Notification center with unread badge, mark read, delete | ✅ | ✅ | `notifications` module |
@@ -191,10 +191,10 @@ The old credit bank (buy credits, then allocate to songs) is retired. `/artist/s
 
 | Feature | Description | Web | Mobile | Backend |
 |--------|-------------|-----|--------|---------|
-| **Discover swipe** | Swipe song clips (like / skip, play between), cards fly off screen; reshuffle; forgive swipes | ✅ | ✅ | `GET /songs/discover/feed`, `POST /songs/discover/swipe` |
+| **Discover swipe** | Swipe song clips (like / skip, play between), cards fly off screen; reshuffle; forgive swipes. The deck is ranked from listens and skips, can be filtered by genre, and can be reset | ✅ | ✅ | `GET /songs/discover/feed`, `POST /songs/discover/swipe`, `POST /songs/discover/reset` |
 | **Discover artists** | Glass artist cards sorted Popular / Most songs / Recent | ✅ | ✅ | `GET /songs/artists/search`, `GET /discovery/people` |
 | **Artist scope** | Everyone (default) / Following / Liked | — | ✅ | `GET /songs/discover/liked-artists` |
-| **Discover library** | Liked, disliked, favorites, playlists | ✅ | ✅ | `/songs/discover/list`, `/songs/library`, `/songs/favorites` |
+| **Discover library** | Opens on Liked, then Favorites, then My Music; also disliked songs and playlists | ✅ | ✅ | `/songs/discover/list`, `/songs/library`, `/songs/favorites` |
 | **Create video** | Record a selfie to a chosen song section, trim it, then post. Mobile starts from Feed → Post | ✅ | ✅ | Feed upload endpoints |
 | **Search** | Search as you type across songs, artists, and people; artist results as glass cards with sort, scope, and genre filters | ✅ (Discover → Artists) | ✅ | `GET /growth/search`, `GET /songs/artists/search` |
 | **People directory & map** | Find artists and Catalysts by role, service, location; heat map and clusters at a general vicinity | ✅ | ✅ | `/discovery/people/directory`, `/discovery/map/*` |
@@ -209,7 +209,7 @@ The old credit bank (buy credits, then allocate to songs) is retired. `/artist/s
 | Feature | Description | Web | Mobile | Backend |
 |--------|-------------|-----|--------|---------|
 | **Pro home** | Discover Creatives with type filters; each artist's radio catalog shows on Pro-Networx | ✅ | ✅ | `pro-networx` module |
-| **Pro feed & explore** | Creator posts, explore detail, saved and liked posts; portfolio stays on the creator's own posts | ✅ | ✅ | `discovery/feed/explore*` |
+| **Pro feed & explore** | Creator posts, explore detail, saved and liked posts; portfolio stays on the creator's own posts. The feed is ranked from watch time, likes, and comments. Hidden and removed posts stay out of public lists | ✅ | ✅ | `discovery/feed/explore*`, `POST /discovery/feed/events` |
 | **Pro profile** | Headline, skills, availability, social links, services rail, Follow, Message, Share (Text / Send in a DM); public at `/pro-networx/u/:id` for signed-out visitors | ✅ | ✅ | `/pro-networx/profiles/:userId`, `/pro-networx/public/profiles/:userId` |
 | **Onboarding** | First-run skills and availability form | ✅ | — | `PUT /pro-networx/me/profile` |
 | **Services** | Catalyst service listings, service detail, My services | ✅ | ✅ | `/pro-networx/services`, `/pro-networx/me/services` |
@@ -260,7 +260,7 @@ The old credit bank (buy credits, then allocate to songs) is retired. `/artist/s
 | **Queue** | Per-station queue: search songs, play next, drag to reorder, skip, remove (mobile reorders from the DJ Booth) | ✅ | ✅ | `/admin/radios/:id/queue*` |
 | **Fallback & free rotation** | Upload fallback songs, add from the song database, toggle free rotation | ✅ | ✅ | `/admin/fallback-songs*`, `/admin/free-rotation*` |
 | **Swipe & feed moderation** | Review and delete Discover clips (play/edit clip windows on web); remove feed media | ✅ | ✅ | `/admin/swipe`, `/admin/feed-media` |
-| **Reports** | Reported posts, users, and content; remove or dismiss | ✅ | — | `/admin/reports/*` |
+| **Reports** | Reported posts, users, and content; remove or dismiss. Posts hidden after enough reports can be restored or deleted. A Hidden-for-review filter sits on the posts queue | ✅ | — | `/admin/reports/*`, `POST /admin/reports/posts/:id/restore` |
 | **Lyrics** | Edit and backfill synced lyrics | ✅ | — | `/admin/lyrics`, `POST /songs/admin/backfill-lyrics` |
 | **Payouts** | Pending artist payouts and settlement | ✅ | — | `/admin/payouts/*` |
 | **Streamers** | Approve/reject applications, force-stop | ✅ | ✅ | `/admin/streamer-applications` |

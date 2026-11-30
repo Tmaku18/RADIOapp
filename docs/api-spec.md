@@ -151,7 +151,11 @@ Rotation, station ids, and temperature are described in [radio-logic.md](radio-l
 | GET | `/songs/station-counts` | Public | Approved song count per station |
 | GET | `/songs/public/trending` | Public | `limit` |
 | GET | `/songs` | Public | `artistId`, `status`, `limit`, `offset` |
-| GET | `/songs/discover/feed` | Public | `limit`, `cursor`, `seed`, `stationId`; Discover swipe deck; guests allowed |
+| GET | `/songs/discover/feed` | Public | `limit`, `cursor`, `seed`, `stationId`, `genres`; ranked swipe deck; guests allowed |
+| GET | `/songs/discover/genres` | Auth | Genres the viewer can filter, with the ones they selected |
+| PUT | `/songs/discover/preferences` | Auth | Body `selectedGenres` |
+| POST | `/songs/discover/events` | Auth | Listen, skip, and replay events used to rank the deck |
+| POST | `/songs/discover/reset` | Auth | Start the deck over |
 | POST | `/songs/discover/swipe` | Auth (any profile) |  |
 | GET | `/songs/artists/search` | Public | `q`, `limit`; Artist search for Discover and Search |
 | GET | `/songs/discover/list` | Auth (any profile) | `limit`, `offset` |
@@ -223,13 +227,17 @@ Rotation, station ids, and temperature are described in [radio-logic.md](radio-l
 |---|---|---|---|
 | GET | `/discovery/people/directory` | Public | `lat`, `lng`, `radiusKm`, `limit`, `include`, `role` |
 | GET | `/discovery/people` | Public | `serviceType`, `location`, `search`, `role`, `limit`, `offset`, `minRateCents`, `maxRateCents`, `lat`, `lng`, `radiusKm`, `mode`, `sort`, `genre`, `seed`; Directory search. `role`, `serviceType`, rate range, geo (`lat`,`lng`,`radiusKm`), `sort` = `popularity` · `songs` · `recent`, `mode` = `default` · `random` |
-| GET | `/discovery/feed` | Public | `limit`, `cursor`, `scope`; `scope` = `all` or `following` |
+| GET | `/discovery/feed` | Public | `limit`, `cursor`, `scope`, `seed`, `mediaType`; `scope` = `all` or `following`; `mediaType` = `all`, `video`, or `posts`. Ranked for a signed-in viewer. Only `moderation_status=visible` posts |
 | POST | `/discovery/feed/posts/:id/like` | Auth |  |
 | DELETE | `/discovery/feed/posts/:id/like` | Auth |  |
 | DELETE | `/discovery/feed/posts/:id` | Auth |  |
 | POST | `/discovery/feed/posts/:id/bookmark` | Auth |  |
 | DELETE | `/discovery/feed/posts/:id/bookmark` | Auth |  |
-| POST | `/discovery/feed/posts/:id/report` | Auth |  |
+| POST | `/discovery/feed/posts/:id/report` | Auth | Three distinct reporters set the post to `hidden_review` and notify the author (`FEED_REPORT_HIDE_THRESHOLD`, default 3) |
+| POST | `/discovery/feed/events` | Auth | Watch, like, comment, and skip events used to rank the feed |
+| GET | `/discovery/feed/soundtrack-options` | Auth | Liked songs the viewer can attach to a post |
+| GET | `/discovery/feed/tag-search` | Auth | `q`; people who can be tagged |
+| GET | `/discovery/feed/users/:userId/tagged` | Public | Posts that tag this user |
 | GET | `/discovery/feed/bookmarks` | Auth | `limit`, `cursor` |
 | GET | `/discovery/feed/liked` | Auth | `limit`, `cursor` |
 | GET | `/discovery/feed/posts/:id/comments` | Public | `limit`, `before` |
@@ -244,7 +252,7 @@ Rotation, station ids, and temperature are described in [radio-logic.md](radio-l
 | GET | `/discovery/map/artists` | Auth | `station`, `role`, `minLat`, `maxLat`, `minLng`, `maxLng`, `clusterLat`, `clusterLng`, `clusterRadiusKm`, `limit`, `offset` |
 | POST | `/discovery/feed` | Auth (any profile) · multipart |  |
 | POST | `/discovery/feed/upload-url` | Auth (any profile) | Signed URL so feed video/audio uploads go straight to storage |
-| POST | `/discovery/feed/from-upload` | Auth (any profile) · multipart | Publish a post from an uploaded object; media length is re-checked server-side |
+| POST | `/discovery/feed/from-upload` | Auth (any profile) · multipart | Publish a post from an uploaded object. Length is re-checked. Videos are frame-sampled and SafeSearch-checked before the row is inserted; a flagged video is deleted |
 
 ## Browse and feed
 
@@ -566,7 +574,8 @@ Every route here requires the `admin` role.
 | GET | `/admin/feed-media` | Auth (admin) | `reportedOnly` |
 | PATCH | `/admin/feed-media/:contentId/remove` | Auth (admin) |  |
 | DELETE | `/admin/feed-media/:contentId` | Auth (admin) |  |
-| GET | `/admin/reports/posts` | Auth (admin) |  |
+| GET | `/admin/reports/posts` | Auth (admin) | Includes `moderationStatus` |
+| POST | `/admin/reports/posts/:id/restore` | Auth (admin) | Set a hidden post back to `visible` |
 | GET | `/admin/reports/users` | Auth (admin) |  |
 | GET | `/admin/reports/content` | Auth (admin) |  |
 | POST | `/admin/reports/content/:id/remove` | Auth (admin) |  |

@@ -14,7 +14,7 @@ This matrix tracks parity between web routes and Flutter mobile routes. Feature-
 | `/social` | Feed tab | Complete | Feed posts. |
 | `/social/discover`, `/social/discover/list` | `/discovery` (Swipe, Library tabs) | Complete | Swipe and library. |
 | `/discover` (Artists tab) | `/discovery` (Artists tab), `/search` | Partial | Both: glass artist cards with Popular / Most songs / Recent. Mobile only: Everyone / Following / Liked scope. |
-| `/discover/create-video` | Feed → Post → Record with a song | Partial | Web keeps its create-video page. Mobile records from the post composer. |
+| `/discover/create-video` | Feed → Post → Record with a song | Partial | Web keeps its create-video page. Mobile picks a song section, then records and trims from the post composer. |
 | `/competition` | `/competition` | Complete | Leaderboards and Top 7 vote. |
 | `/messages` | `/messages`, `/messages/thread` | Complete | Chats + Requests tabs, reactions, media. |
 | `/notifications` | `/notifications` | Complete | |

@@ -1,6 +1,6 @@
 # Mobile Parity Matrix (Web -> Mobile)
 
-Updated: 2026-11-23
+Updated: 2026-11-30
 
 Condensed web-to-mobile view. Status values (`done`, `partial`, `missing`, `n/a`) and the full per-platform breakdown come from [docs/mobile-web-parity-matrix.md](../mobile-web-parity-matrix.md).
 
@@ -16,9 +16,9 @@ Condensed web-to-mobile view. Status values (`done`, `partial`, `missing`, `n/a`
 | Swipe-down player / drag-to-open radio bar | done (mobile-only) | `player_screen.dart`, `mobile/lib/widgets/dimension/dimension_radio_bar.dart` |
 | Venue ad slot | done (web missing) | Mobile shows it in the player; web component is not mounted |
 | Competition / Vote | done | `mobile/lib/features/competition/competition_screen.dart` |
-| Discover (Swipe, Artists, Library) | done | `mobile/lib/features/discovery/discovery_screen.dart`; artist scope Everyone / Following / Liked is mobile-only |
+| Discover (Swipe, Artists, Library) | done | Ranked deck with genre filter and reset. Library opens on Liked. Artist scope Everyone / Following / Liked is mobile-only |
 | Search | done | `mobile/lib/features/search/search_screen.dart` (glass artist cards, sort, scope, genre) |
-| Feed posts | done | `mobile/lib/features/social/social_feed_screen.dart` |
+| Feed posts | done | Soundtrack, crop, tags, and record-to-a-song from Post. Reels and Photos slide. `social_feed_screen.dart` |
 | The Chat Room | done | `mobile/lib/features/room/room_screen.dart` |
 | DMs (requests, reactions, media, send clip) | done | `mobile/lib/features/messages/` |
 | Notifications inbox | done | `mobile/lib/features/notifications/notifications_screen.dart` |
@@ -51,7 +51,7 @@ Condensed web-to-mobile view. Status values (`done`, `partial`, `missing`, `n/a`
 | Fallback management | done | Group toggle / delete / station assignment / upload |
 | Free-rotation controls | done | Search and toggle |
 | Streamer approvals | done | Approve / reject applications |
-| Reports, lyrics, payouts, activity flags | missing | Web admin only |
+| Reports, lyrics, payouts, activity flags | missing | Web admin only, including restore for posts hidden after reports |
 
 ## Route Parity Additions (Mobile)
 
