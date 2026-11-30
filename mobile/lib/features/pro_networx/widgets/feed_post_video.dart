@@ -57,7 +57,9 @@ class _FeedPostVideoState extends State<FeedPostVideo> {
   @override
   void initState() {
     super.initState();
-    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    }
     _init();
   }
 
@@ -125,7 +127,9 @@ class _FeedPostVideoState extends State<FeedPostVideo> {
 
   @override
   void dispose() {
-    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    }
     _disposeController();
     unawaited(_softResumeRadioIfNeeded());
     super.dispose();
@@ -371,7 +375,9 @@ class _FeedVideoFullscreenPageState extends State<_FeedVideoFullscreenPage>
         curve: Curves.easeOutCubic,
       );
     });
-    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    }
     unawaited(_init());
   }
 
@@ -397,7 +403,9 @@ class _FeedVideoFullscreenPageState extends State<_FeedVideoFullscreenPage>
 
   @override
   void dispose() {
-    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    }
     _drag.dispose();
     _controller?.dispose();
     unawaited(_softResumeRadioIfNeeded());

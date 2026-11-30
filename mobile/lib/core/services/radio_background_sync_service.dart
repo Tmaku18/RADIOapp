@@ -15,6 +15,7 @@ import '../radio/radio_sync.dart';
 import '../radio/station_catalog.dart';
 import '../widgets/now_playing_widget.dart';
 import 'audio_player_service.dart';
+import 'playback_preferences.dart';
 import 'radio_connection_monitor.dart';
 import 'radio_presence_service.dart';
 import 'radio_service.dart';
@@ -210,6 +211,9 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
       }
       if (_bootstrapPreempted) return;
 
+      if (await PlaybackPreferences.muteOnAppOpen()) {
+        await AudioPlayerService.handler.setUserPaused(true, fromUser: true);
+      }
       await _loadTrack(track, res, reportPlay: true, radioId: radioId);
       if (track.transportPaused && _player.playing) {
         await _player.pause();

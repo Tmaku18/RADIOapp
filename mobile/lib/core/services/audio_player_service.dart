@@ -23,6 +23,9 @@ class AudioPlayerService {
 
   static NetworxAudioHandler? _handler;
   static bool _initialized = false;
+
+  /// False in widget tests and before [ensureInitialized] finishes.
+  static bool get isReady => _initialized;
   static Completer<void>? _sourceLoadGate;
 
   /// The primary content player (radio + previews).

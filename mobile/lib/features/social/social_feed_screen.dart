@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/pro_networx_models.dart';
 import '../../core/navigation/home_tab_intent.dart';
+import '../../core/services/playback_preferences.dart';
 import '../../core/services/pro_networx_service.dart';
 import '../../core/theme/dimension_tokens.dart';
 import '../pro_networx/pro_create_post_screen.dart';
 import '../pro_networx/widgets/feed_post_video.dart';
 import '../pro_networx/widgets/pro_feed_post_card.dart';
 import '../pro_networx/widgets/pro_feed_reel_item.dart';
+import '../pro_networx/widgets/reel_media.dart';
 
 /// Light icons on a clear status bar and navigation bar, on iPhone and Android.
 /// The reel draws behind both; the in-app tab bar is the bottom chrome.
@@ -112,11 +114,37 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
       _photosFetched = true;
     } else {
       _load();
+      if (widget.isActive) unawaited(_applyFeedFocus(true));
     }
   }
 
   @override
+  void didUpdateWidget(SocialFeedScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.previewPosts != null) return;
+    if (oldWidget.isActive == widget.isActive) return;
+    unawaited(_applyFeedFocus(widget.isActive));
+  }
+
+  /// Feed sound on while this tab is showing, radio again when it is not.
+  /// "Open Feed muted" leaves the station playing until the listener unmutes.
+  Future<void> _applyFeedFocus(bool active) async {
+    if (!active) {
+      ReelSound.muted.value = true;
+      return;
+    }
+    try {
+      final mute = await PlaybackPreferences.muteOnFeedOpen();
+      if (!mounted || !widget.isActive) return;
+      ReelSound.muted.value = mute;
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
+    if (widget.previewPosts == null) {
+      ReelSound.muted.value = true;
+    }
     SocialFeedRefresh.tick.removeListener(_onExternalRefresh);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();

@@ -12,8 +12,9 @@ import 'feed_post_video.dart';
 
 /// Sound choice shared by every reel while the app is open.
 ///
-/// Reels start silent so live radio keeps playing. Once the viewer turns
-/// sound on, every reel they swipe to plays with sound until they turn it off.
+/// Reels follow this while the app is open. Opening Feed turns sound on
+/// unless Settings says to open Feed muted. Leaving Feed turns it off so
+/// the radio can resume. Unmuting once keeps the next reel audible.
 class ReelSound {
   ReelSound._();
 
@@ -103,7 +104,9 @@ class _ReelVideoState extends State<ReelVideo> {
   void initState() {
     super.initState();
     ReelSound.muted.addListener(_onSoundChanged);
-    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    }
     unawaited(_init());
   }
 
@@ -133,7 +136,9 @@ class _ReelVideoState extends State<ReelVideo> {
   @override
   void dispose() {
     ReelSound.muted.removeListener(_onSoundChanged);
-    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    }
     _generation++;
     _syncRadio(audible: false);
     _disposeController();
@@ -343,7 +348,9 @@ class _ReelAudioState extends State<ReelAudio> {
   void initState() {
     super.initState();
     ReelSound.muted.addListener(_onSoundChanged);
-    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    }
     unawaited(_sync());
   }
 
@@ -372,7 +379,9 @@ class _ReelAudioState extends State<ReelAudio> {
   @override
   void dispose() {
     ReelSound.muted.removeListener(_onSoundChanged);
-    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    }
     _generation++;
     _syncRadio(audible: false);
     unawaited(_positionSub?.cancel());

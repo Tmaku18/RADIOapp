@@ -75,7 +75,9 @@ class _FeedPostAudioState extends State<FeedPostAudio> {
   @override
   void initState() {
     super.initState();
-    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+    }
   }
 
   void _yieldToRadio() {
@@ -88,7 +90,9 @@ class _FeedPostAudioState extends State<FeedPostAudio> {
 
   @override
   void dispose() {
-    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
+    }
     _stateSub?.cancel();
     _positionSub?.cancel();
     _player?.dispose();

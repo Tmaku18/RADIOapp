@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:provider/provider.dart';
 import '../../core/brand/share_brief.dart';
 import '../../core/services/notification_settings_service.dart';
+import '../../core/services/playback_preferences.dart';
 import '../../core/services/growth_service.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/services/play_billing_service.dart';
@@ -52,6 +53,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _liveNowAlerts = true;
   bool _songApprovalAlerts = true;
   bool _soundEnabled = true;
+  bool _muteOnAppOpen = false;
+  bool _muteOnFeedOpen = false;
   bool _vibrationEnabled = true;
   bool _artistLikeMuted = false;
   int _artistLikeMinLikesTrigger = 1;
@@ -162,6 +165,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       user = await auth.getUserProfile();
     } catch (_) {}
 
+    final muteOnAppOpen = await PlaybackPreferences.muteOnAppOpen();
+    final muteOnFeedOpen = await PlaybackPreferences.muteOnFeedOpen();
     if (mounted) {
       setState(() {
         _me = user;
@@ -178,6 +183,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _liveNowAlerts = settings['liveNowAlerts'] ?? true;
         _songApprovalAlerts = settings['songApprovalAlerts'] ?? true;
         _soundEnabled = settings['soundEnabled'] ?? true;
+        _muteOnAppOpen = muteOnAppOpen;
+        _muteOnFeedOpen = muteOnFeedOpen;
         _vibrationEnabled = settings['vibrationEnabled'] ?? true;
         _artistLikeMuted = (artistLikeSettings?['muted'] ?? false) == true;
         _artistLikeMinLikesTrigger =
@@ -616,6 +623,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.volume_off_outlined),
+                    title: const Text('Start muted'),
+                    subtitle: const Text(
+                      'Open the app with the radio quiet until you press play',
+                    ),
+                    value: _muteOnAppOpen,
+                    onChanged: (value) async {
+                      setState(() => _muteOnAppOpen = value);
+                      await PlaybackPreferences.setMuteOnAppOpen(value);
+                    },
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.music_off_outlined),
+                    title: const Text('Open Feed muted'),
+                    subtitle: const Text(
+                      'Keep the radio playing when you open Feed until you turn clip sound on',
+                    ),
+                    value: _muteOnFeedOpen,
+                    onChanged: (value) async {
+                      setState(() => _muteOnFeedOpen = value);
+                      await PlaybackPreferences.setMuteOnFeedOpen(value);
+                    },
                   ),
                 ]),
 
