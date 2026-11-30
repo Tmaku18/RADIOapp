@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../core/services/audio_player_service.dart';
+import '../../core/services/social_share.dart';
 import '../../widgets/camera_stage.dart';
 import '../../widgets/capture_shutter.dart';
 
@@ -38,6 +39,7 @@ class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
   final AudioPlayer _clipPlayer = AudioPlayer(
     handleInterruptions: false,
     handleAudioSessionActivation: false,
+    androidApplyAudioAttributes: false,
   );
 
   CameraController? _camera;
@@ -53,6 +55,7 @@ class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
 
   bool _initializing = true;
   bool _silencedRadio = false;
+  Future<File?>? _clipFile;
   bool _recording = false;
   bool _startingRecord = false;
   bool _finishing = false;
@@ -174,7 +177,6 @@ class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
       if (!mounted) return;
       setState(() => _initializing = false);
       await _mixRadioWithCamera();
-      await _hearRadioAgain();
       unawaited(_preloadClip());
     } catch (e) {
       if (!mounted) return;
@@ -220,9 +222,25 @@ class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
   /// front-camera connection — flipping again would reverse it.
   bool get _shouldFlipPreview => _isFrontCamera && !kIsWeb && !Platform.isIOS;
 
+  Future<File?> _ensureClipFile() {
+    return _clipFile ??= () async {
+      try {
+        return await SocialShare.downloadToTemp(widget.clipUrl);
+      } catch (_) {
+        return null;
+      }
+    }();
+  }
+
   Future<void> _preloadClip() async {
+    final file = await _ensureClipFile();
+    if (!mounted) return;
     try {
-      await _clipPlayer.setUrl(widget.clipUrl);
+      if (file != null) {
+        await _clipPlayer.setFilePath(file.path);
+      } else {
+        await _clipPlayer.setUrl(widget.clipUrl);
+      }
       await _clipPlayer.seek(_audioStart);
       await _clipPlayer.pause();
     } catch (_) {}
@@ -304,7 +322,11 @@ class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
         await cam.prepareForVideoRecording();
       } catch (_) {}
 
+      // The camera switches to a record-only route. Put it back on the
+      // speaker, with mixing, or the selected song stays silent.
+      await _mixRadioWithCamera();
       await cam.startVideoRecording();
+      await _mixRadioWithCamera();
       if (!mounted) return;
 
       _recordStartedAt = DateTime.now();
@@ -346,10 +368,16 @@ class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
 
   Future<void> _startClipAudio() async {
     try {
+      await _mixRadioWithCamera();
       if (_clipPlayer.audioSource == null) {
-        await _clipPlayer
-            .setUrl(widget.clipUrl)
-            .timeout(const Duration(seconds: 8));
+        final file = await _ensureClipFile();
+        if (file != null) {
+          await _clipPlayer.setFilePath(file.path);
+        } else {
+          await _clipPlayer
+              .setUrl(widget.clipUrl)
+              .timeout(const Duration(seconds: 8));
+        }
       }
       await _clipPlayer.seek(_audioStart);
       await _clipPlayer.setVolume(0.9);

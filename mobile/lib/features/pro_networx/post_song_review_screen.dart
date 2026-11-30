@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
@@ -108,15 +109,11 @@ class _PostSongReviewScreenState extends State<PostSongReviewScreen> {
         _trimEndMs = window.endMs;
         _ready = true;
       });
-      try {
-        await _audio.setUrl(widget.audioUrl);
-        await _audio.setVolume(0.8);
-      } catch (_) {
-        if (mounted) {
-          setState(() {
-            _error = 'The song preview did not start. You can still use the video.';
-          });
-        }
+      final songReady = await _loadSong();
+      if (!songReady && mounted) {
+        setState(() {
+          _error = 'The song preview did not start. You can still use the video.';
+        });
       }
       await _playFrom(window.startMs);
     } catch (_) {
@@ -140,6 +137,47 @@ class _PostSongReviewScreenState extends State<PostSongReviewScreen> {
         }
       }());
     }
+  }
+
+  /// The camera leaves the route in record mode. Switch back to playback,
+  /// then load a local copy so a signed link does not have to stream.
+  Future<bool> _loadSong() async {
+    await _preparePlayback();
+    try {
+      final file = await SocialShare.downloadToTemp(widget.audioUrl);
+      if (!mounted) return false;
+      await _audio.setFilePath(file.path);
+      await _audio.setVolume(0.8);
+      return true;
+    } catch (_) {}
+    try {
+      await _preparePlayback();
+      await _audio.setUrl(widget.audioUrl);
+      await _audio.setVolume(0.8);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _preparePlayback() async {
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(
+        AudioSessionConfiguration(
+          avAudioSessionCategory: AVAudioSessionCategory.playback,
+          avAudioSessionCategoryOptions:
+              AVAudioSessionCategoryOptions.mixWithOthers,
+          avAudioSessionMode: AVAudioSessionMode.defaultMode,
+          androidAudioAttributes: const AndroidAudioAttributes(
+            contentType: AndroidAudioContentType.music,
+            usage: AndroidAudioUsage.media,
+          ),
+          androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
+        ),
+      );
+      await session.setActive(true);
+    } catch (_) {}
   }
 
   Future<void> _playFrom(int videoMs) async {
