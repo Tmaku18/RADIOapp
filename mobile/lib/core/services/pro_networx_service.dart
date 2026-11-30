@@ -201,14 +201,25 @@ class ProNetworxService {
     int limit = 20,
     String? cursor,
     String scope = 'all',
+    String? seed,
+    String? mediaType,
   }) async {
     final params = <String>[
       'limit=$limit',
       if (cursor != null && cursor.isNotEmpty) 'cursor=${Uri.encodeComponent(cursor)}',
       'scope=$scope',
+      if (seed != null && seed.isNotEmpty) 'seed=${Uri.encodeComponent(seed)}',
+      if (mediaType != null && mediaType.isNotEmpty) 'mediaType=$mediaType',
     ].join('&');
     final res = await _api.get('discovery/feed?$params');
     return _parseFeedResponse(res);
+  }
+
+  Future<void> logFeedEvents(List<Map<String, dynamic>> events) async {
+    if (events.isEmpty) return;
+    try {
+      await _api.post('discovery/feed/events', {'events': events});
+    } catch (_) {}
   }
 
   Future<({List<ProFeedPost> items, String? nextCursor})> listUserPosts(

@@ -62,6 +62,7 @@ class ProFeedReelItem extends StatefulWidget {
     required this.active,
     required this.onChange,
     this.onDeleted,
+    this.onEvent,
   });
 
   final ProFeedPost post;
@@ -70,6 +71,9 @@ class ProFeedReelItem extends StatefulWidget {
   final bool active;
   final ValueChanged<ProFeedPost> onChange;
   final VoidCallback? onDeleted;
+
+  /// Ranking signal: `video_loop`, `video_complete`, `audio_complete`, `share`, `profile_open`.
+  final ValueChanged<String>? onEvent;
 
   @override
   State<ProFeedReelItem> createState() => _ProFeedReelItemState();
@@ -273,6 +277,8 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                     url: post.imageUrl,
                     active: widget.active,
                     paused: _paused,
+                    onLoop: () => widget.onEvent?.call('video_loop'),
+                    onComplete: () => widget.onEvent?.call('video_complete'),
                   )
                 : _isAudio
                 ? ReelAudio(
@@ -280,6 +286,8 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                     coverUrl: post.imageUrl,
                     active: widget.active,
                     paused: _paused,
+                    onLoop: () => widget.onEvent?.call('video_loop'),
+                    onComplete: () => widget.onEvent?.call('audio_complete'),
                   )
                 : ReelImage(url: post.imageUrl),
           ),
@@ -350,9 +358,12 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: () => Navigator.of(
-                  context,
-                ).pushNamed(AppRoutes.proProfile, arguments: post.authorUserId),
+                onTap: () {
+                  widget.onEvent?.call('profile_open');
+                  Navigator.of(
+                    context,
+                  ).pushNamed(AppRoutes.proProfile, arguments: post.authorUserId);
+                },
                 child: Row(
                   children: [
                     CircleAvatar(
@@ -464,7 +475,10 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                 icon: Icons.send_outlined,
                 label: 'Share',
                 tooltip: 'Share with friends',
-                onTap: () => SharePostSheet.show(context, post),
+                onTap: () {
+                  widget.onEvent?.call('share');
+                  SharePostSheet.show(context, post);
+                },
               ),
               _RailButton(
                 icon: post.bookmarkedByMe

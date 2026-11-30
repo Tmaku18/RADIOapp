@@ -77,6 +77,11 @@ interface FeedReelsProps {
   /** Shown when the feed has loaded but has no posts. */
   empty?: ReactNode;
   error?: string | null;
+  /** Fires when the on-screen post changes. */
+  onActivePost?: (
+    post: DiscoverFeedPost,
+    previous: { post: DiscoverFeedPost; dwellMs: number } | null,
+  ) => void;
 }
 
 /**
@@ -98,6 +103,7 @@ export function FeedReels({
   topRight,
   empty,
   error,
+  onActivePost,
 }: FeedReelsProps) {
   const playback = usePlaybackOptional();
   const playbackRef = useRef(playback);
@@ -114,6 +120,19 @@ export function FeedReels({
   const radioHeld = useRef(false);
 
   const active = Math.max(0, Math.min(activeIndex, posts.length - 1));
+  const shownAtRef = useRef(Date.now());
+  const lastPostRef = useRef<DiscoverFeedPost | null>(null);
+
+  useEffect(() => {
+    const post = posts[active];
+    if (!post || !onActivePost) return;
+    const previous = lastPostRef.current;
+    if (previous?.id === post.id) return;
+    const dwell = previous ? Date.now() - shownAtRef.current : 0;
+    shownAtRef.current = Date.now();
+    lastPostRef.current = post;
+    onActivePost(post, previous ? { post: previous, dwellMs: dwell } : null);
+  }, [active, posts, onActivePost]);
 
   // Live radio yields while any reel is audible and resumes afterwards.
   const reportAudible = useCallback((postId: string, audible: boolean) => {
@@ -395,6 +414,21 @@ function Reel({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastTap = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastMediaTime = useRef(0);
+  const reportedComplete = useRef(false);
+
+  const logSignal = (eventType: string) => {
+    void discoveryApi
+      .logFeedEvents([
+        {
+          postId: post.id,
+          authorUserId: post.authorUserId,
+          mediaType: post.mediaType,
+          eventType,
+        },
+      ])
+      .catch(() => undefined);
+  };
 
   const isVideo = post.mediaType === 'video';
   const isAudio = post.mediaType === 'audio' && !!post.audioUrl;
@@ -584,7 +618,21 @@ function Reel({
   };
 
   const handleTimeUpdate = (media: HTMLMediaElement) => {
-    if (media.duration > 0) setProgress(media.currentTime / media.duration);
+    if (media.duration > 0) {
+      setProgress(media.currentTime / media.duration);
+      if (!reportedComplete.current && media.currentTime > media.duration * 0.9) {
+        reportedComplete.current = true;
+        logSignal(isVideo ? 'video_complete' : 'audio_complete');
+      }
+      if (
+        lastMediaTime.current > media.duration * 0.75 &&
+        media.currentTime < media.duration * 0.2
+      ) {
+        reportedComplete.current = false;
+        if (isVideo) logSignal('video_loop');
+      }
+      lastMediaTime.current = media.currentTime;
+    }
   };
 
   const showPlayHint = isVideo ? userPaused : isAudio ? !playing : false;
@@ -680,6 +728,7 @@ function Reel({
         <div className="min-w-0 flex-1 space-y-2">
           <Link
             href={`/pro-networx/u/${post.authorUserId}`}
+            onClick={() => logSignal('profile_open')}
             className="inline-flex max-w-full items-center gap-2"
           >
             {post.authorAvatarUrl ? (
@@ -756,7 +805,13 @@ function Reel({
           >
             <MessageCircle className="h-6 w-6" />
           </RailButton>
-          <RailButton label="Share with friends" onClick={() => setShareOpen(true)}>
+          <RailButton
+            label="Share with friends"
+            onClick={() => {
+              logSignal('share');
+              setShareOpen(true);
+            }}
+          >
             <Send className="h-6 w-6" />
           </RailButton>
           <RailButton

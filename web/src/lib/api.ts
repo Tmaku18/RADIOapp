@@ -795,6 +795,7 @@ export interface DiscoverAudioSongCard {
   clipDurationSeconds: number;
   likeCount: number;
   likedByMe: boolean;
+  genres?: string[];
 }
 
 export interface DiscoverSwipeAnalytics {
@@ -824,16 +825,47 @@ export const discoverAudioApi = {
     cursor?: string;
     seed?: string;
     stationId?: string;
+    genres?: string;
   }) =>
     api.get<{ items: DiscoverAudioSongCard[]; nextCursor: string | null }>(
       '/songs/discover/feed',
       { params },
     ),
+  getGenres: () =>
+    api.get<{
+      selectedGenres: string[];
+      genres: Array<{
+        id: string;
+        label: string;
+        songCount: number;
+        popularity: number;
+        isFavorite: boolean;
+      }>;
+    }>('/songs/discover/genres'),
+  savePreferences: (selectedGenres: string[]) =>
+    api.put<{ selectedGenres: string[] }>('/songs/discover/preferences', {
+      selectedGenres,
+    }),
+  resetDeck: (mode: 'keep_preferences' | 'full_reset') =>
+    api.post<{ mode: string; availableCount: number }>('/songs/discover/reset', {
+      mode,
+    }),
+  logEvent: (data: {
+    songId: string;
+    eventType: string;
+    artistId?: string;
+    listenMs?: number;
+    genreIds?: string[];
+  }) => api.post('/songs/discover/events', data),
   swipe: (data: {
     songId: string;
     direction: 'left_skip' | 'right_like';
     decisionMs?: number;
     stationId?: string;
+    listenMs?: number;
+    clipDurationMs?: number;
+    replayed?: boolean;
+    muted?: boolean;
   }) => api.post<{ direction: 'left_skip' | 'right_like'; liked: boolean }>(
     '/songs/discover/swipe',
     data,
@@ -1149,11 +1181,26 @@ export const discoveryApi = {
     limit?: number;
     cursor?: string;
     scope?: 'all' | 'following';
+    seed?: string;
+    mediaType?: 'all' | 'video' | 'posts';
   }) =>
     api.get<{ items: DiscoverFeedPost[]; nextCursor: string | null }>(
       '/discovery/feed',
       { params },
     ),
+  logFeedEvents: (
+    events: Array<{
+      postId: string;
+      authorUserId?: string | null;
+      mediaType?: string | null;
+      eventType: string;
+      dwellMs?: number | null;
+      mediaDurationMs?: number | null;
+      completionRatio?: number | null;
+      loopCount?: number | null;
+      muted?: boolean | null;
+    }>,
+  ) => api.post<{ accepted: number }>('/discovery/feed/events', { events }),
   getFeedPost: (postId: string) =>
     api.get<DiscoverFeedPost>(`/discovery/feed/posts/${postId}`),
   listPostLikes: (postId: string) =>

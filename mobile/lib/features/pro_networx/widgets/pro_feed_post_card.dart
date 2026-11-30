@@ -24,12 +24,16 @@ class ProFeedPostCard extends StatefulWidget {
     required this.onChange,
     this.onDeleted,
     this.expandedComments = false,
+    this.onEvent,
   });
 
   final ProFeedPost post;
   final ValueChanged<ProFeedPost> onChange;
   final VoidCallback? onDeleted;
   final bool expandedComments;
+
+  /// Ranking signal: `share` or `profile_open`.
+  final ValueChanged<String>? onEvent;
 
   @override
   State<ProFeedPostCard> createState() => _ProFeedPostCardState();
@@ -175,6 +179,7 @@ class _ProFeedPostCardState extends State<ProFeedPostCard> {
   }
 
   void _openShare() {
+    widget.onEvent?.call('share');
     SharePostSheet.show(context, widget.post);
   }
 
@@ -282,10 +287,13 @@ class _ProFeedPostCardState extends State<ProFeedPostCard> {
               children: [
                 Expanded(
                   child: InkWell(
-                    onTap: () => Navigator.of(context).pushNamed(
-                      AppRoutes.proProfile,
-                      arguments: post.authorUserId,
-                    ),
+                    onTap: () {
+                      widget.onEvent?.call('profile_open');
+                      Navigator.of(context).pushNamed(
+                        AppRoutes.proProfile,
+                        arguments: post.authorUserId,
+                      );
+                    },
                     child: Row(
                       children: [
                         CircleAvatar(

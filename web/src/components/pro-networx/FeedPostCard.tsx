@@ -233,6 +233,18 @@ export function FeedPostCard({
       <div className="flex items-center gap-3 p-3 border-b border-border/60">
         <Link
           href={`/pro-networx/u/${post.authorUserId}`}
+          onClick={() => {
+            void discoveryApi
+              .logFeedEvents([
+                {
+                  postId: post.id,
+                  authorUserId: post.authorUserId,
+                  mediaType: post.mediaType,
+                  eventType: 'profile_open',
+                },
+              ])
+              .catch(() => undefined);
+          }}
           className="flex min-w-0 flex-1 items-center gap-3"
         >
           {post.authorAvatarUrl ? (
@@ -377,7 +389,19 @@ export function FeedPostCard({
           </button>
           <button
             type="button"
-            onClick={() => setShareOpen(true)}
+            onClick={() => {
+              void discoveryApi
+                .logFeedEvents([
+                  {
+                    postId: post.id,
+                    authorUserId: post.authorUserId,
+                    mediaType: post.mediaType,
+                    eventType: 'share',
+                  },
+                ])
+                .catch(() => undefined);
+              setShareOpen(true);
+            }}
             className="flex items-center gap-1.5 text-sm hover:opacity-80 transition-opacity"
             aria-label="Share with friends"
           >

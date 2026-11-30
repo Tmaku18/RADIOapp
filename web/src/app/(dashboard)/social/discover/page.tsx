@@ -13,8 +13,6 @@ import {
   type DiscoverAudioSongCard,
   type ProRadioPlaylist,
 } from '@/lib/api';
-import { DEFAULT_STATION_ID } from '@/data/station-map';
-import { getLastRadioStationId } from '@/lib/playback-preferences';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -42,14 +40,12 @@ function roundHalf(n: number): number {
   return Math.round(n * 2) / 2;
 }
 
-function shuffleCards(items: DiscoverAudioSongCard[]): DiscoverAudioSongCard[] {
-  const shuffled = [...items];
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-}
+type GenreOption = {
+  id: string;
+  label: string;
+  songCount: number;
+  isFavorite: boolean;
+};
 
 export default function SocialDiscoverSwipePage() {
   const router = useRouter();
@@ -80,6 +76,10 @@ export default function SocialDiscoverSwipePage() {
   const [publishBusy, setPublishBusy] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [forgiveBusy, setForgiveBusy] = useState(false);
+  const [genres, setGenres] = useState<GenreOption[]>([]);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
+  const selectedGenresRef = useRef<string[]>([]);
+  const [genreOpen, setGenreOpen] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [playlists, setPlaylists] = useState<ProRadioPlaylist[]>([]);
   const [playlistsLoading, setPlaylistsLoading] = useState(false);
@@ -131,12 +131,11 @@ export default function SocialDiscoverSwipePage() {
       let cursor: string | undefined;
       // Two pages is enough to paint and swipe; the rest loads as the deck thins.
       for (let page = 0; page < 2; page += 1) {
-        const stationId = getLastRadioStationId() || DEFAULT_STATION_ID;
         const res = await discoverAudioApi.getFeed({
           limit: PAGE_SIZE,
           cursor,
           seed: discoverSeedRef.current,
-          stationId,
+          genres: selectedGenresRef.current.join(',') || undefined,
         });
         const data = res.data;
         for (const card of data.items ?? []) {
@@ -151,7 +150,7 @@ export default function SocialDiscoverSwipePage() {
         cursor = data.nextCursor;
       }
       nextCursorRef.current = cursor;
-      setCards(shuffleCards(Array.from(bySongId.values())));
+      setCards(Array.from(bySongId.values()));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load discover feed');
     } finally {
@@ -164,12 +163,11 @@ export default function SocialDiscoverSwipePage() {
     if (!cursor || prefetchingRef.current) return;
     prefetchingRef.current = true;
     try {
-      const stationId = getLastRadioStationId() || DEFAULT_STATION_ID;
       const res = await discoverAudioApi.getFeed({
         limit: PAGE_SIZE,
         cursor,
         seed: discoverSeedRef.current,
-        stationId,
+        genres: selectedGenresRef.current.join(',') || undefined,
       });
       const data = res.data;
       nextCursorRef.current = data.nextCursor || undefined;
@@ -287,22 +285,38 @@ export default function SocialDiscoverSwipePage() {
     setAudioPositionSeconds(bounded);
   }, []);
 
-  const handleForgiveSwipes = useCallback(async () => {
-    const confirmed = window.confirm(
-      'Reset your Discover swipe history so old cards can appear again?',
-    );
-    if (!confirmed) return;
+  const resetDeck = useCallback(async (mode: 'keep_preferences' | 'full_reset') => {
+    if (mode === 'full_reset') {
+      const confirmed = window.confirm(
+        'Reset the deck entirely? This clears learned Discover taste and brings skipped clips back. Saved likes stay in your library.',
+      );
+      if (!confirmed) return;
+    }
     setError(null);
     setForgiveBusy(true);
     try {
-      await discoverAudioApi.clearSwipes();
+      const res = await discoverAudioApi.resetDeck(mode);
+      if (mode === 'keep_preferences' && res.data.availableCount === 0) {
+        setError(
+          'Saved songs are back, but skipped clips stay hidden. Reset entirely or clear the genre filter to see more.',
+        );
+      }
       await loadFeed();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to reset Discover swipes');
+      setError(e instanceof Error ? e.message : 'Failed to reset Discover');
     } finally {
       setForgiveBusy(false);
     }
   }, [loadFeed]);
+
+  useEffect(() => {
+    void discoverAudioApi.getGenres().then((res) => {
+      setGenres(res.data.genres ?? []);
+      const selected = res.data.selectedGenres ?? [];
+      selectedGenresRef.current = selected;
+      setSelectedGenres(selected);
+    }).catch(() => undefined);
+  }, []);
 
   const applySwipe = useCallback(
     async (direction: 'left_skip' | 'right_like') => {
@@ -314,7 +328,8 @@ export default function SocialDiscoverSwipePage() {
           songId: currentCard.songId,
           direction,
           decisionMs,
-          stationId: getLastRadioStationId() || DEFAULT_STATION_ID,
+          listenMs: decisionMs,
+          clipDurationMs: Math.round(currentCardClipCapSeconds * 1000),
         });
         setCards((prev) => prev.slice(1));
         setDragX(0);
@@ -524,13 +539,86 @@ export default function SocialDiscoverSwipePage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => void handleForgiveSwipes()}
-            disabled={loading || busySwipe || forgiveBusy}
-          >
-            {forgiveBusy ? 'Resetting...' : 'Forget my swipes'}
+          <Button variant="outline" onClick={() => setGenreOpen(true)}>
+            {selectedGenres.length === 0
+              ? 'All genres'
+              : `${selectedGenres.length} genres`}
           </Button>
+          <Dialog open={genreOpen} onOpenChange={setGenreOpen}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Filter by genre</DialogTitle>
+              </DialogHeader>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedGenres(genres.map((genre) => genre.id))}
+                >
+                  Select all
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedGenres([])}
+                >
+                  Clear all
+                </Button>
+              </div>
+              <div className="max-h-80 space-y-2 overflow-y-auto">
+                {genres.some((genre) => genre.isFavorite) && (
+                  <p className="text-xs font-medium text-muted-foreground">Your favorite genres</p>
+                )}
+                {genres.filter((genre) => genre.isFavorite).map((genre) => (
+                  <label key={genre.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selectedGenres.includes(genre.id)}
+                      onChange={(event) => {
+                        setSelectedGenres((prev) =>
+                          event.target.checked
+                            ? [...prev, genre.id]
+                            : prev.filter((id) => id !== genre.id),
+                        );
+                      }}
+                    />
+                    <span>{genre.label}</span>
+                    <span className="text-muted-foreground">{genre.songCount}</span>
+                  </label>
+                ))}
+                <p className="pt-2 text-xs font-medium text-muted-foreground">Most popular</p>
+                {genres.filter((genre) => !genre.isFavorite).map((genre) => (
+                  <label key={genre.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selectedGenres.includes(genre.id)}
+                      onChange={(event) => {
+                        setSelectedGenres((prev) =>
+                          event.target.checked
+                            ? [...prev, genre.id]
+                            : prev.filter((id) => id !== genre.id),
+                        );
+                      }}
+                    />
+                    <span>{genre.label}</span>
+                    <span className="text-muted-foreground">{genre.songCount}</span>
+                  </label>
+                ))}
+              </div>
+              <Button
+                onClick={() => {
+                  selectedGenresRef.current = selectedGenres;
+                  void discoverAudioApi.savePreferences(selectedGenres).catch(() => undefined);
+                  setGenreOpen(false);
+                  void loadFeed();
+                }}
+              >
+                Apply
+              </Button>
+            </DialogContent>
+          </Dialog>
           <Button variant="outline" asChild>
             <Link href="/social">Open Feed</Link>
           </Button>
@@ -710,13 +798,20 @@ export default function SocialDiscoverSwipePage() {
       ) : !currentCard ? (
         <Card>
           <CardContent className="pt-8 pb-8 text-center space-y-3">
-            <p className="text-muted-foreground">
-              You&apos;ve reached the end of our content for now! Check back soon.
-            </p>
-            <div className="flex justify-center gap-2">
-              <Button onClick={() => void loadFeed()}>Refresh feed</Button>
-              <Button variant="outline" asChild>
-                <Link href="/social/discover/list">Open Discover library</Link>
+            <p className="text-muted-foreground">You&apos;re out of clips in this deck.</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                disabled={forgiveBusy}
+                onClick={() => void resetDeck('keep_preferences')}
+              >
+                Reset deck and save preferences
+              </Button>
+              <Button
+                variant="outline"
+                disabled={forgiveBusy}
+                onClick={() => void resetDeck('full_reset')}
+              >
+                Reset deck entirely
               </Button>
             </div>
           </CardContent>

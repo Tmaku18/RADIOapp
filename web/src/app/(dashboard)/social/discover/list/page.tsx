@@ -44,7 +44,6 @@ export default function DiscoverLibraryPage() {
   const [tab, setTab] = useState('liked');
   const [liked, setLiked] = useState<DiscoverLikedItem[]>([]);
   const [favorites, setFavorites] = useState<LibrarySong[]>([]);
-  const [disliked, setDisliked] = useState<DiscoverLikedItem[]>([]);
   const [purchases, setPurchases] = useState<
     Array<{
       id: string;
@@ -76,16 +75,14 @@ export default function DiscoverLibraryPage() {
     setLoading(true);
     setError(null);
     try {
-      const [likedRes, favRes, skipRes, purchaseRes, artistsRes] = await Promise.all([
+      const [likedRes, favRes, purchaseRes, artistsRes] = await Promise.all([
         discoverAudioApi.getLikedList({ limit: 100, offset: 0 }),
         songsApi.getFavorites().catch(() => ({ data: [] as LibrarySong[] })),
-        discoverAudioApi.getHistory({ direction: 'left_skip', limit: 100, offset: 0 }),
         songsApi.getPurchases().catch(() => ({ data: [] })),
         discoverAudioApi.getLikedArtists({ limit: 100, offset: 0 }),
       ]);
       setLiked(likedRes.data.items);
       setFavorites(favRes.data ?? []);
-      setDisliked(skipRes.data.items);
       setPurchases(purchaseRes.data ?? []);
       setArtists(artistsRes.data.items);
     } catch (e) {
@@ -106,18 +103,6 @@ export default function DiscoverLibraryPage() {
       setLiked((prev) => prev.filter((item) => item.songId !== songId));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to remove song');
-    } finally {
-      setRemovingSongId((current) => (current === songId ? null : current));
-    }
-  }, []);
-
-  const handleRemoveSwipe = useCallback(async (songId: string) => {
-    setRemovingSongId(songId);
-    try {
-      await discoverAudioApi.removeSwipe(songId);
-      setDisliked((prev) => prev.filter((item) => item.songId !== songId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to remove swipe');
     } finally {
       setRemovingSongId((current) => (current === songId ? null : current));
     }
@@ -194,7 +179,7 @@ export default function DiscoverLibraryPage() {
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Discover library</h1>
           <p className="text-sm text-muted-foreground">
-            Liked clips, favorites, skips, purchases, and artists you liked.
+            Liked clips, favorites, purchases, and artists you liked.
           </p>
         </div>
         <div className="flex gap-2">
@@ -220,7 +205,6 @@ export default function DiscoverLibraryPage() {
         <TabsList className="flex flex-wrap h-auto">
           <TabsTrigger value="liked">Liked</TabsTrigger>
           <TabsTrigger value="favorites">Favorites</TabsTrigger>
-          <TabsTrigger value="disliked">Disliked</TabsTrigger>
           <TabsTrigger value="purchases">Purchases</TabsTrigger>
           <TabsTrigger value="artists">Artists</TabsTrigger>
         </TabsList>
@@ -300,23 +284,6 @@ export default function DiscoverLibraryPage() {
                 </TableBody>
               </Table>
             </Card>
-          )}
-        </TabsContent>
-
-        <TabsContent value="disliked">
-          {loading ? (
-            <Spinner />
-          ) : disliked.length === 0 ? (
-            <EmptyState message="No skipped tracks yet." />
-          ) : (
-            <ClipTable
-              items={disliked}
-              dateKey="likedAt"
-              onPlay={handleClipPlay}
-              actionLabel="Undo skip"
-              onAction={(id) => void handleRemoveSwipe(id)}
-              busyId={removingSongId}
-            />
           )}
         </TabsContent>
 

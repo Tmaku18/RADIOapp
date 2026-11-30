@@ -187,6 +187,8 @@ export class DiscoveryController {
     @Query('limit') limitStr?: string,
     @Query('cursor') cursor?: string,
     @Query('scope') scope?: 'all' | 'following',
+    @Query('seed') seed?: string,
+    @Query('mediaType') mediaType?: string,
   ) {
     const limit = limitStr
       ? Math.min(parseInt(limitStr, 10) || 20, 50)
@@ -194,12 +196,38 @@ export class DiscoveryController {
     const viewerUserId = user?.uid
       ? await this.tryUserId(user.uid)
       : undefined;
+    const media =
+      mediaType === 'video' || mediaType === 'posts' ? mediaType : 'all';
     return this.discovery.listFeedPosts({
       limit,
       cursor: cursor || undefined,
       viewerUserId,
       scope: scope === 'following' && viewerUserId ? 'following' : 'all',
+      seed: seed?.trim() || undefined,
+      mediaType: media,
     });
+  }
+
+  @Post('feed/events')
+  async recordFeedEvents(
+    @CurrentUser() user: FirebaseUser,
+    @Body()
+    body: {
+      events?: Array<{
+        postId: string;
+        authorUserId?: string | null;
+        mediaType?: string | null;
+        eventType: string;
+        dwellMs?: number | null;
+        mediaDurationMs?: number | null;
+        completionRatio?: number | null;
+        loopCount?: number | null;
+        muted?: boolean | null;
+      }>;
+    },
+  ) {
+    const viewerUserId = await this.getUserId(user.uid);
+    return this.discovery.recordFeedEvents(viewerUserId, body?.events ?? []);
   }
 
   /** Like a feed post (idempotent). */

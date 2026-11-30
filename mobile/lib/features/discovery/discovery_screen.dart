@@ -248,7 +248,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen>
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: _tabController.index == 2
-                      ? 'Filter your favorites, likes, and dislikes…'
+                      ? 'Filter your favorites and likes…'
                       : 'Search all artists by name…',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: _searchCtrl.text.isEmpty
@@ -611,7 +611,7 @@ class _LibraryTabState extends State<_LibraryTab> {
   final AudioPlayer _player = AudioPlayerService().player;
   StreamSubscription<PlayerState>? _playerStateSub;
 
-  // favorites = ⭐ · liked/disliked = Discover swipes · music = purchases.
+  // favorites = ⭐ · liked = Discover swipes · music = purchases.
   String _section = 'favorites';
   bool _favoritesLoading = true;
   List<LibrarySong> _favorites = const [];
@@ -619,7 +619,6 @@ class _LibraryTabState extends State<_LibraryTab> {
 
   bool _historyLoading = true;
   List<DiscoverAudioHistoryItem> _liked = const [];
-  List<DiscoverAudioHistoryItem> _disliked = const [];
   String? _busyHistoryId;
 
   bool _purchasesLoading = true;
@@ -727,15 +726,12 @@ class _LibraryTabState extends State<_LibraryTab> {
   Future<void> _loadHistory() async {
     setState(() => _historyLoading = true);
     try {
-      final results = await Future.wait([
-        _discover.getHistory(direction: 'right_like', limit: 100),
-        _discover.getHistory(direction: 'left_skip', limit: 100),
-      ]);
+      final liked = await _discover.getHistory(
+        direction: 'right_like',
+        limit: 100,
+      );
       if (!mounted) return;
-      setState(() {
-        _liked = results[0];
-        _disliked = results[1];
-      });
+      setState(() => _liked = liked);
     } catch (_) {
       // Best-effort.
     } finally {
@@ -765,12 +761,7 @@ class _LibraryTabState extends State<_LibraryTab> {
       await _discover.removeSwipe(item.songId);
       if (!mounted) return;
       setState(() {
-        if (item.isLiked) {
-          _liked = _liked.where((i) => i.songId != item.songId).toList();
-        } else {
-          _disliked =
-              _disliked.where((i) => i.songId != item.songId).toList();
-        }
+        _liked = _liked.where((i) => i.songId != item.songId).toList();
       });
     } catch (e) {
       if (!mounted) return;
@@ -916,15 +907,6 @@ class _LibraryTabState extends State<_LibraryTab> {
           ]),
         )
         .toList();
-    final disliked = _disliked
-        .where(
-          (song) => _matches([
-            song.title,
-            song.artistName,
-            song.artistDisplayName,
-          ]),
-        )
-        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -943,11 +925,6 @@ class _LibraryTabState extends State<_LibraryTab> {
                   value: 'liked',
                   label: Text('Liked'),
                   icon: Icon(Icons.favorite_border),
-                ),
-                ButtonSegment(
-                  value: 'disliked',
-                  label: Text('Disliked'),
-                  icon: Icon(Icons.thumb_down_alt_outlined),
                 ),
                 ButtonSegment(
                   value: 'music',
@@ -975,13 +952,6 @@ class _LibraryTabState extends State<_LibraryTab> {
               emptyMessage: _liked.isEmpty
                   ? 'No liked songs yet. Swipe right (Like) on Discover to add them here.'
                   : 'No liked songs match “$query”.',
-            ),
-            'disliked' => _buildHistorySection(
-              surfaces,
-              items: disliked,
-              emptyMessage: _disliked.isEmpty
-                  ? 'No disliked songs yet. Swipe left (Dislike) on Discover to add them here.'
-                  : 'No disliked songs match “$query”.',
             ),
             _ => _buildMusicSection(
               surfaces,

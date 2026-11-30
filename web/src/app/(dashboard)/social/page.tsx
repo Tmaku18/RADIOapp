@@ -20,14 +20,17 @@ export default function SocialFeedPage() {
   const [error, setError] = useState<string | null>(null);
 
   const initialLoadStartedRef = useRef(false);
+  const seedRef = useRef(`${Date.now()}`);
 
   const loadInitial = useCallback(async () => {
     setLoadingInitial(true);
     setError(null);
     try {
+      seedRef.current = `${Date.now()}`;
       const res = await discoveryApi.listFeed({
         limit: PAGE_SIZE,
         scope: 'all',
+        seed: seedRef.current,
       });
       setPosts(res.data.items ?? []);
       setCursor(res.data.nextCursor ?? null);
@@ -47,6 +50,7 @@ export default function SocialFeedPage() {
         limit: PAGE_SIZE,
         cursor,
         scope: 'all',
+        seed: seedRef.current,
       });
       const next = res.data.items ?? [];
       setPosts((prev) => {
@@ -76,6 +80,41 @@ export default function SocialFeedPage() {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
   }, []);
 
+  const handleActivePost = useCallback(
+    (
+      post: DiscoverFeedPost,
+      previous: { post: DiscoverFeedPost; dwellMs: number } | null,
+    ) => {
+      const events: Array<{
+        postId: string;
+        authorUserId: string;
+        mediaType: string;
+        eventType: string;
+        dwellMs?: number;
+      }> = [
+        {
+          postId: post.id,
+          authorUserId: post.authorUserId,
+          mediaType: post.mediaType,
+          eventType: 'impression',
+        },
+      ];
+      if (previous) {
+        const video = previous.post.mediaType === 'video';
+        events.push({
+          postId: previous.post.id,
+          authorUserId: previous.post.authorUserId,
+          mediaType: previous.post.mediaType,
+          eventType:
+            video && previous.dwellMs < 1500 ? 'fast_scroll_skip' : 'view_dwell',
+          dwellMs: previous.dwellMs,
+        });
+      }
+      void discoveryApi.logFeedEvents(events).catch(() => undefined);
+    },
+    [],
+  );
+
   const handleClose = useCallback(() => {
     if (window.history.length > 1) router.back();
     else router.push('/listen');
@@ -92,6 +131,7 @@ export default function SocialFeedPage() {
       onPostChange={handlePostUpdate}
       onPostRemoved={handlePostRemoved}
       onClose={handleClose}
+      onActivePost={handleActivePost}
       error={error}
       topRight={
         <>

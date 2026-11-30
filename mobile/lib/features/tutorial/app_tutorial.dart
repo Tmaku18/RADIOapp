@@ -127,9 +127,9 @@ class AppTutorial {
           'pass. Clip audio mutes the radio while it plays. This tab has no '
           'search bar.\n\n'
           'Artists keeps the search bar. Type a name to look up artists.\n\n'
-          'Library is your own Favorites, Liked, Disliked, and My Music. Its '
+          'Library is your own Favorites, Liked, and My Music. Its '
           'search bar filters those lists. Favorites are songs you starred. '
-          'Liked and Disliked are clips you swiped.',
+          'Liked clips are the ones you swiped right.',
       nav: TutorialNavTarget.discover,
     ),
     TutorialStep(
@@ -249,7 +249,7 @@ class AppTutorial {
           'Discover has three tabs. Swipe plays short clips: right to like, '
           'left to pass, and there is no search bar on that tab. Artists has '
           'the search bar for looking up people by name. Library filters your '
-          'own Favorites, Liked, Disliked, and My Music.\n\n'
+          'own Favorites, Liked, and My Music.\n\n'
           'Short Discover clips from your uploads show up in Swipe after review.',
       nav: TutorialNavTarget.discover,
     ),

@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/discover_audio_models.dart';
 import '../../core/services/discover_audio_service.dart';
 import '../../core/services/audio_player_service.dart';
@@ -25,8 +24,6 @@ class DiscoverAudioTab extends StatefulWidget {
 class DiscoverAudioTabState extends State<DiscoverAudioTab>
     with SingleTickerProviderStateMixin {
   static const int _pageSize = 12;
-  static const String _selectedStationPrefKey = 'selected_radio_station_id';
-  static const String _defaultStationId = 'us-ready-now-rap';
   final DiscoverAudioService _service = DiscoverAudioService();
   final AudioPlayer _player = AudioPlayerService().player;
   StreamSubscription<PlayerState>? _playerStateSub;
@@ -40,7 +37,8 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
   List<DiscoverAudioSongCard> _cards = const [];
   int _shownAtMs = DateTime.now().millisecondsSinceEpoch;
   Timer? _clipStopTimer;
-  String _stationId = _defaultStationId;
+  List<DiscoverGenreOption> _genreOptions = const [];
+  List<String> _selectedGenres = const [];
   String _seed =
       '${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
   bool _clipIsAudible = false;
@@ -76,7 +74,19 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
       vsync: this,
       duration: const Duration(seconds: 14),
     )..repeat(reverse: true);
+    unawaited(_loadGenres());
     _loadPage(append: false);
+  }
+
+  Future<void> _loadGenres() async {
+    try {
+      final page = await _service.getGenres();
+      if (!mounted) return;
+      setState(() {
+        _genreOptions = page.genres;
+        _selectedGenres = page.selected;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -161,24 +171,12 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
     );
   }
 
-  Future<String> _resolveStationId() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString(_selectedStationPrefKey)?.trim();
-      if (stored != null && stored.isNotEmpty) return stored;
-    } catch (_) {
-      // Keep fallback if prefs is unavailable.
-    }
-    return _defaultStationId;
-  }
-
   /// App-bar / pull-to-refresh: reshuffle the full remaining Discover deck.
   Future<void> reshuffleFeed() => _loadPage(append: false);
 
   Future<void> _loadPage({required bool append}) async {
     if (!append) {
-      _stationId = await _resolveStationId();
-      // New seed every refresh randomizes the entire remaining clip list.
+      // New seed every refresh re-ranks the remaining clip list.
       _seed =
           '${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
       _nextCursor = null;
@@ -199,7 +197,7 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
         limit: _pageSize,
         cursor: append ? _nextCursor : null,
         seed: _seed,
-        stationId: _stationId,
+        genres: _selectedGenres,
       );
       if (!mounted) return;
       setState(() {
@@ -334,7 +332,9 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
           songId: card.songId,
           direction: direction,
           decisionMs: decisionMs < 0 ? 0 : decisionMs,
-          stationId: _stationId,
+          listenMs: decisionMs < 0 ? 0 : decisionMs,
+          clipDurationMs: (card.clipDurationSeconds * 1000).round(),
+          muted: !_clipIsAudible,
         );
       } catch (e) {
         if (mounted) setState(() => _error = e.toString());
@@ -392,6 +392,85 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
     });
   }
 
+  String get _genreChipLabel {
+    if (_selectedGenres.isEmpty) return 'All genres';
+    if (_selectedGenres.length == 1) {
+      final match = _genreOptions.where((g) => g.id == _selectedGenres.first);
+      if (match.isNotEmpty) return match.first.label;
+    }
+    return '${_selectedGenres.length} genres';
+  }
+
+  String _clipBadge(DiscoverAudioSongCard card) {
+    final seconds = '${card.clipDurationSeconds.toStringAsFixed(0)}s clip';
+    if (card.genres.isEmpty) return seconds;
+    return '$seconds • ${card.genres.first}';
+  }
+
+  Future<void> _openGenreFilter() async {
+    if (_genreOptions.isEmpty) await _loadGenres();
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DiscoverGenreFilterSheet(
+        options: _genreOptions,
+        initial: _selectedGenres,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _selectedGenres = picked);
+    try {
+      await _service.saveSelectedGenres(picked);
+    } catch (_) {}
+    await _loadPage(append: false);
+  }
+
+  Future<void> _resetDeck(String mode) async {
+    try {
+      final available = await _service.resetDeck(mode);
+      if (!mounted) return;
+      if (available == 0 && mode == 'keep_preferences') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Saved songs are back, but skipped clips stay hidden. Reset entirely or clear the genre filter to see more.',
+            ),
+          ),
+        );
+      }
+      await _loadPage(append: false);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not reset the deck: $e')),
+      );
+    }
+  }
+
+  Future<void> _confirmFullReset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset deck entirely?'),
+        content: const Text(
+          'This clears what Discover has learned about you and brings skipped clips back. Likes you already saved stay in your library.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _resetDeck('full_reset');
+  }
+
   @override
   Widget build(BuildContext context) {
     final surfaces = context.networxSurfaces;
@@ -413,27 +492,23 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            const SizedBox(height: 100),
+            const SizedBox(height: 80),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 28),
               child: Text(
-                "You've ran out of artist to like try bringing some new ones "
-                'to the platform please and thanks!',
+                "You're out of clips in this deck.",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: surfaces.textSecondary,
-                  fontSize: 15,
+                  fontSize: 16,
                   height: 1.45,
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            Center(
-              child: FilledButton.icon(
-                onPressed: reshuffleFeed,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh'),
-              ),
+            DiscoverDeckResetActions(
+              onKeepPreferences: () => _resetDeck('keep_preferences'),
+              onFullReset: _confirmFullReset,
             ),
           ],
         ),
@@ -445,6 +520,15 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              avatar: const Icon(Icons.tune, size: 18),
+              label: Text(_genreChipLabel),
+              onPressed: _openGenreFilter,
+            ),
+          ),
+          const SizedBox(height: 8),
           if (_error != null)
             Card(
               color: Theme.of(context).colorScheme.errorContainer,
@@ -572,7 +656,7 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    '${card.clipDurationSeconds.toStringAsFixed(0)}s clip • $_stationId',
+                                    _clipBadge(card),
                                     style: const TextStyle(color: Colors.white),
                                   ),
                                 ),
@@ -637,16 +721,28 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
                                 tooltip: 'Add to playlist',
                                 onPressed: _busySwipe
                                     ? null
-                                    : () => AddToPlaylistSheet.show(
+                                    : () async {
+                                        final added = await AddToPlaylistSheet.show(
                                           context,
                                           songId: card.songId,
                                           songTitle: card.title,
-                                        ),
+                                        );
+                                        if (added == true) {
+                                          unawaited(
+                                            _service.logEvent(
+                                              songId: card.songId,
+                                              artistId: card.artistId,
+                                              eventType: 'playlist_add',
+                                              genreIds: card.genres,
+                                            ),
+                                          );
+                                        }
+                                      },
                                 icon: const Icon(Icons.add_circle_outline),
                                 iconSize: 28,
                               ),
                               _SwipeCircleButton(
-                                tooltip: 'Dislike',
+                                tooltip: 'Skip',
                                 icon: Icons.thumb_down_alt_outlined,
                                 onPressed: _busySwipe
                                     ? null
@@ -686,6 +782,134 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The two ways to refill an empty Discover deck.
+class DiscoverDeckResetActions extends StatelessWidget {
+  const DiscoverDeckResetActions({
+    super.key,
+    required this.onKeepPreferences,
+    required this.onFullReset,
+  });
+
+  final VoidCallback onKeepPreferences;
+  final VoidCallback onFullReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Center(
+          child: FilledButton(
+            onPressed: onKeepPreferences,
+            child: const Text('Reset deck and save preferences'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: OutlinedButton(
+            onPressed: onFullReset,
+            child: const Text('Reset deck entirely'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class DiscoverGenreFilterSheet extends StatefulWidget {
+  const DiscoverGenreFilterSheet({
+    super.key,
+    required this.options,
+    required this.initial,
+  });
+
+  final List<DiscoverGenreOption> options;
+  final List<String> initial;
+
+  @override
+  State<DiscoverGenreFilterSheet> createState() => DiscoverGenreFilterSheetState();
+}
+
+class DiscoverGenreFilterSheetState extends State<DiscoverGenreFilterSheet> {
+  late Set<String> _picked = widget.initial.toSet();
+
+  @override
+  Widget build(BuildContext context) {
+    final favorites = widget.options.where((g) => g.isFavorite).toList();
+    final rest = widget.options.where((g) => !g.isFavorite).toList();
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.72,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Genres',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _picked = widget.options.map((g) => g.id).toSet();
+                    }),
+                    child: const Text('Select all'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(_picked.clear),
+                    child: const Text('Clear all'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (favorites.isNotEmpty)
+                    const ListTile(
+                      title: Text('Your favorite genres'),
+                      dense: true,
+                    ),
+                  for (final genre in favorites) _tile(genre),
+                  const ListTile(title: Text('Most popular'), dense: true),
+                  for (final genre in rest) _tile(genre),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, _picked.toList()),
+                child: const Text('Apply'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tile(DiscoverGenreOption genre) {
+    return CheckboxListTile(
+      value: _picked.contains(genre.id),
+      onChanged: (checked) {
+        setState(() {
+          if (checked == true) {
+            _picked.add(genre.id);
+          } else {
+            _picked.remove(genre.id);
+          }
+        });
+      },
+      title: Text(genre.label),
+      subtitle: Text('${genre.songCount} clips'),
+      controlAffinity: ListTileControlAffinity.leading,
     );
   }
 }

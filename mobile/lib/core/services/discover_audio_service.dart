@@ -9,12 +9,14 @@ class DiscoverAudioService {
     String? cursor,
     String? seed,
     String? stationId,
+    List<String> genres = const [],
   }) async {
     final q = <String>[
       'limit=$limit',
       if (cursor != null && cursor.isNotEmpty) 'cursor=$cursor',
-      if (seed != null && seed.isNotEmpty) 'seed=$seed',
+      if (seed != null && seed.isNotEmpty) 'seed=${Uri.encodeComponent(seed)}',
       if (stationId != null && stationId.isNotEmpty) 'stationId=$stationId',
+      if (genres.isNotEmpty) 'genres=${Uri.encodeComponent(genres.join(','))}',
     ].join('&');
     final res = await _api.get('songs/discover/feed?$q');
     if (res is Map<String, dynamic>) {
@@ -28,12 +30,70 @@ class DiscoverAudioService {
     required String direction,
     int? decisionMs,
     String? stationId,
+    int? listenMs,
+    int? clipDurationMs,
+    bool? replayed,
+    bool? muted,
   }) async {
     await _api.post('songs/discover/swipe', {
       'songId': songId,
       'direction': direction,
       if (decisionMs != null) 'decisionMs': decisionMs,
       if (stationId != null && stationId.isNotEmpty) 'stationId': stationId,
+      if (listenMs != null) 'listenMs': listenMs,
+      if (clipDurationMs != null) 'clipDurationMs': clipDurationMs,
+      if (replayed != null) 'replayed': replayed,
+      if (muted != null) 'muted': muted,
+    });
+  }
+
+  Future<({List<DiscoverGenreOption> genres, List<String> selected})>
+      getGenres() async {
+    final res = await _api.get('songs/discover/genres');
+    if (res is! Map<String, dynamic>) {
+      return (genres: const <DiscoverGenreOption>[], selected: const <String>[]);
+    }
+    final raw = (res['genres'] as List?) ?? const [];
+    return (
+      genres: raw
+          .whereType<Map>()
+          .map(
+            (e) => DiscoverGenreOption.fromJson(
+              e.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
+          .toList(),
+      selected: ((res['selectedGenres'] as List?) ?? const [])
+          .map((genre) => genre.toString())
+          .toList(),
+    );
+  }
+
+  Future<void> saveSelectedGenres(List<String> genres) async {
+    await _api.put('songs/discover/preferences', {'selectedGenres': genres});
+  }
+
+  Future<int> resetDeck(String mode) async {
+    final res = await _api.post('songs/discover/reset', {'mode': mode});
+    if (res is Map && res['availableCount'] is int) {
+      return res['availableCount'] as int;
+    }
+    return 0;
+  }
+
+  Future<void> logEvent({
+    required String songId,
+    required String eventType,
+    String? artistId,
+    int? listenMs,
+    List<String> genreIds = const [],
+  }) async {
+    await _api.post('songs/discover/events', {
+      'songId': songId,
+      'eventType': eventType,
+      if (artistId != null) 'artistId': artistId,
+      if (listenMs != null) 'listenMs': listenMs,
+      if (genreIds.isNotEmpty) 'genreIds': genreIds,
     });
   }
 

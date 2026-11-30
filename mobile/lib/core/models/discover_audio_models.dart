@@ -11,6 +11,7 @@ class DiscoverAudioSongCard {
   final double clipDurationSeconds;
   final int likeCount;
   final bool likedByMe;
+  final List<String> genres;
 
   const DiscoverAudioSongCard({
     required this.songId,
@@ -25,6 +26,7 @@ class DiscoverAudioSongCard {
     required this.clipDurationSeconds,
     required this.likeCount,
     required this.likedByMe,
+    this.genres = const [],
   });
 
   factory DiscoverAudioSongCard.fromJson(Map<String, dynamic> json) {
@@ -51,6 +53,35 @@ class DiscoverAudioSongCard {
       clipDurationSeconds: parseDouble(json['clipDurationSeconds']),
       likeCount: parseInt(json['likeCount']),
       likedByMe: json['likedByMe'] == true,
+      genres: ((json['genres'] as List?) ?? const [])
+          .map((genre) => genre.toString())
+          .where((genre) => genre.isNotEmpty)
+          .toList(),
+    );
+  }
+}
+
+class DiscoverGenreOption {
+  final String id;
+  final String label;
+  final int songCount;
+  final bool isFavorite;
+
+  const DiscoverGenreOption({
+    required this.id,
+    required this.label,
+    required this.songCount,
+    required this.isFavorite,
+  });
+
+  factory DiscoverGenreOption.fromJson(Map<String, dynamic> json) {
+    return DiscoverGenreOption(
+      id: (json['id'] ?? '').toString(),
+      label: (json['label'] ?? json['id'] ?? '').toString(),
+      songCount: json['songCount'] is int
+          ? json['songCount'] as int
+          : int.tryParse('${json['songCount'] ?? 0}') ?? 0,
+      isFavorite: json['isFavorite'] == true,
     );
   }
 }

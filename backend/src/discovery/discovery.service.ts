@@ -18,6 +18,7 @@ import {
   isExplicitFilteredStation,
   stationIdsForGenres,
 } from '../radio/station.constants';
+import { FeedRankingService } from './feed-ranking.service';
 import { UsersService } from '../users/users.service';
 import { isActionFlood } from '../common/vote-integrity';
 import { PushNotificationService } from '../push-notifications/push-notification.service';
@@ -147,6 +148,7 @@ type MapRoleFilter = 'artist' | 'service_provider' | 'all';
 @Injectable()
 export class DiscoveryService {
   private readonly logger = new Logger(DiscoveryService.name);
+  private readonly feedRanking = new FeedRankingService();
 
   constructor(
     private readonly usersService: UsersService,
@@ -1485,7 +1487,12 @@ export class DiscoveryService {
     cursor?: string; // ISO date string, exclusive (posts before this)
     viewerUserId?: string | null;
     scope?: 'all' | 'following';
+    seed?: string;
+    mediaType?: 'all' | 'video' | 'posts';
   }): Promise<{ items: DiscoverFeedPost[]; nextCursor: string | null }> {
+    if (params.seed) {
+      return this.listRankedFeedPosts(params);
+    }
     const limit = Math.min(params.limit ?? 20, 50);
     const supabase = getSupabaseClient();
 
@@ -1537,9 +1544,80 @@ export class DiscoveryService {
       await this.hydrateFeedPosts(slice, params.viewerUserId ?? null),
       params.viewerUserId ?? null,
     );
-    const items = await this.rankDiscoverFeed(hydrated);
+    const items = await this.feedRanking.rankPosts(hydrated, params.viewerUserId, {
+      seed: 'chronological-page',
+      scope: params.scope === 'following' ? 'following' : 'all',
+    });
 
     return { items, nextCursor };
+  }
+
+  /**
+   * Personalized Reels and Posts. The cursor is `r:<offset>` into a ranked
+   * candidate window so paging stays stable for one seed.
+   */
+  private async listRankedFeedPosts(params: {
+    limit?: number;
+    cursor?: string;
+    viewerUserId?: string | null;
+    scope?: 'all' | 'following';
+    seed?: string;
+    mediaType?: 'all' | 'video' | 'posts';
+  }): Promise<{ items: DiscoverFeedPost[]; nextCursor: string | null }> {
+    const limit = Math.min(params.limit ?? 20, 50);
+    const offset = params.cursor?.startsWith('r:')
+      ? Math.max(0, Number.parseInt(params.cursor.slice(2), 10) || 0)
+      : 0;
+    const supabase = getSupabaseClient();
+    let query = supabase
+      .from('discover_feed_posts')
+      .select(
+        `
+        id,
+        author_user_id,
+        image_url,
+        audio_url,
+        caption,
+        created_at,
+        users!author_user_id(display_name, username, avatar_url, headline)
+      `,
+      )
+      .order('created_at', { ascending: false })
+      .limit(400);
+
+    if (params.scope === 'following' && params.viewerUserId) {
+      const { data: follows } = await supabase
+        .from('user_follows')
+        .select('followed_user_id')
+        .eq('follower_user_id', params.viewerUserId);
+      const followedIds = (follows ?? []).map(
+        (r: { followed_user_id: string }) => r.followed_user_id,
+      );
+      if (!followedIds.length) return { items: [], nextCursor: null };
+      query = query.in('author_user_id', followedIds);
+    }
+
+    const { data: rows, error } = await query;
+    if (error) throw new Error(`Failed to fetch discover feed: ${error.message}`);
+    const hydrated = await this.filterBlockedPosts(
+      await this.hydrateFeedPosts((rows || []) as never[], params.viewerUserId ?? null),
+      params.viewerUserId ?? null,
+    );
+    const media = params.mediaType ?? 'all';
+    const filtered =
+      media === 'video'
+        ? hydrated.filter((post) => post.mediaType === 'video')
+        : media === 'posts'
+          ? hydrated.filter((post) => post.mediaType !== 'video')
+          : hydrated;
+    const ranked = await this.feedRanking.rankPosts(filtered, params.viewerUserId, {
+      seed: params.seed || 'feed',
+      scope: params.scope === 'following' ? 'following' : 'all',
+    });
+    const page = ranked.slice(offset, offset + limit);
+    const nextCursor =
+      ranked.length > offset + limit ? `r:${offset + limit}` : null;
+    return { items: page, nextCursor };
   }
 
   /** One post in the same shape as a feed item. Null when it is gone. */
@@ -1821,6 +1899,7 @@ export class DiscoveryService {
     const authorId = post.author_user_id as string;
     if (!authorId || authorId === viewerUserId) return;
 
+    void this.feedRanking.noteStrongAction(viewerUserId, postId, 'like');
     void this.notifyFeedPostLiked(authorId, viewerUserId, postId).catch(
       (err) =>
         this.logger.warn(
@@ -1959,6 +2038,7 @@ export class DiscoveryService {
       )
       .single();
     if (error) throw new Error(`Failed to create comment: ${error.message}`);
+    void this.feedRanking.noteStrongAction(viewerUserId, postId, 'comment');
     const row = data as any;
     const u = row.users;
     return {
@@ -2372,6 +2452,24 @@ export class DiscoveryService {
         { onConflict: 'post_id,user_id', ignoreDuplicates: true },
       );
     if (error) throw new Error(`Failed to bookmark post: ${error.message}`);
+    void this.feedRanking.noteStrongAction(viewerUserId, postId, 'bookmark');
+  }
+
+  async recordFeedEvents(
+    userId: string,
+    events: Array<{
+      postId: string;
+      authorUserId?: string | null;
+      mediaType?: string | null;
+      eventType: string;
+      dwellMs?: number | null;
+      mediaDurationMs?: number | null;
+      completionRatio?: number | null;
+      loopCount?: number | null;
+      muted?: boolean | null;
+    }>,
+  ) {
+    return this.feedRanking.recordEvents(userId, events);
   }
 
   async unbookmarkPost(viewerUserId: string, postId: string): Promise<void> {

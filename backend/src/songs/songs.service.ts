@@ -32,6 +32,8 @@ import {
   SONG_SAMPLE_MAX_SECONDS,
   SONG_SAMPLE_MIN_SECONDS,
 } from '../common/song-audio.util';
+import { genresForStations } from './discover-ranking';
+import { DiscoverRankingService } from './discover-ranking.service';
 
 export interface DiscoverSongCard {
   songId: string;
@@ -46,6 +48,7 @@ export interface DiscoverSongCard {
   clipDurationSeconds: number;
   likeCount: number;
   likedByMe: boolean;
+  genres?: string[];
 }
 
 export interface DiscoverFeedResponse {
@@ -78,6 +81,7 @@ export class SongsService {
   private readonly ffmpegConfigured: boolean;
   // Guards against two overlapping sample backfills running at once.
   private sampleBackfillRunning = false;
+  private readonly discoverRanking = new DiscoverRankingService();
   private trendingCache: { limit: number; at: number; value: unknown } | null =
     null;
   // Uploads are review-gated by default: a new song lands in `pending` and an
@@ -1240,6 +1244,10 @@ export class SongsService {
       ),
       likeCount: likeCountBySongId.get(song.id) ?? 0,
       likedByMe: likedSongIds.has(song.id),
+      genres: genresForStations([
+        song.station_id ?? '',
+        ...(Array.isArray(song.station_ids) ? song.station_ids : []),
+      ]),
     };
   }
 
@@ -2308,6 +2316,7 @@ export class SongsService {
     cursor?: string,
     seed?: string,
     stationId?: string,
+    genres?: string[],
   ): Promise<DiscoverFeedResponse> {
     const supabase = getSupabaseClient();
     const limit = Math.min(Math.max(1, limitInput), 30);
@@ -2316,7 +2325,7 @@ export class SongsService {
 
     const swipesRes = await supabase
       .from('discover_swipes')
-      .select('song_id')
+      .select('song_id, direction, updated_at')
       .eq('user_id', userId);
     if (
       swipesRes.error &&
@@ -2326,15 +2335,28 @@ export class SongsService {
         `Failed to load discover swipes: ${swipesRes.error.message}`,
       );
     }
-    const swipes = (swipesRes.data || []) as Array<{ song_id: string }>;
-    const swipedSongIds = new Set<string>((swipes || []).map((r) => r.song_id));
+    const swipes = (swipesRes.data || []) as Array<{
+      song_id: string;
+      direction: string;
+      updated_at?: string | null;
+    }>;
 
     let rows: any[] = [];
-    const normalizedStationId = stationId?.trim() || null;
+    const requestedGenres = (genres ?? [])
+      .map((genre) => genre.trim().toLowerCase())
+      .filter(Boolean);
+    const prefs = await this.discoverRanking.getPreferences(userId);
+    const activeGenres = requestedGenres.length
+      ? requestedGenres
+      : prefs.selectedGenres;
+    // A genre filter replaces the old single-station lock. Older clients that
+    // still send only a station keep that narrower deck.
+    const normalizedStationId =
+      activeGenres.length > 0 ? null : stationId?.trim() || null;
     let songsDiscoverQuery = supabase
       .from('songs')
       .select(
-        'id, artist_id, artist_name, title, artwork_url, discover_clip_url, discover_background_url, discover_clip_start_seconds, discover_clip_end_seconds, discover_enabled, status, created_at',
+        'id, artist_id, artist_name, title, artwork_url, discover_clip_url, discover_background_url, discover_clip_start_seconds, discover_clip_end_seconds, discover_enabled, status, created_at, station_id, station_ids, like_count, play_count',
       )
       .eq('status', 'approved')
       .eq('discover_enabled', true)
@@ -2394,10 +2416,16 @@ export class SongsService {
       rows = songsDiscoverRes.data || [];
     }
 
-    const filtered = (rows || []).filter(
-      (row: any) => !swipedSongIds.has(row.id),
+    const unseen = this.discoverRanking.excludeSwiped(rows || [], swipes, {
+      deckResetAt: prefs.deckResetAt,
+      fullResetAt: prefs.fullResetAt,
+    });
+    const filtered = this.discoverRanking.filterGenres(unseen, activeGenres);
+    const randomizedRows = await this.discoverRanking.rankRows(
+      userId,
+      filtered,
+      seed?.trim() || userId,
     );
-    const randomizedRows = this.sortDiscoverRowsForUser(filtered, userId, seed);
     const pageRows = randomizedRows.slice(offset, offset + limit);
 
     const songIds = pageRows.map((r: any) => r.id);
@@ -2525,6 +2553,10 @@ export class SongsService {
       direction: 'left_skip' | 'right_like';
       decisionMs?: number;
       stationId?: string;
+      listenMs?: number;
+      clipDurationMs?: number;
+      replayed?: boolean;
+      muted?: boolean;
     },
   ): Promise<{ direction: 'left_skip' | 'right_like'; liked: boolean }> {
     const supabase = getSupabaseClient();
@@ -2607,6 +2639,42 @@ export class SongsService {
       !this.isMissingTableError(swipeError, 'discover_swipes')
     ) {
       throw new Error(`Failed to record swipe: ${swipeError.message}`);
+    }
+
+    const genreIds = genresForStations([
+      song.station_id ?? '',
+      ...(Array.isArray(song.station_ids) ? song.station_ids : []),
+    ]);
+    const clipMs =
+      params.clipDurationMs != null && Number.isFinite(params.clipDurationMs)
+        ? Math.max(0, params.clipDurationMs)
+        : null;
+    const listenMs =
+      params.listenMs != null && Number.isFinite(params.listenMs)
+        ? Math.max(0, params.listenMs)
+        : null;
+    void this.discoverRanking.recordEvent({
+      userId,
+      songId: params.songId,
+      artistId: song.artist_id,
+      eventType:
+        params.direction === 'right_like' ? 'swipe_right_like' : 'swipe_left_skip',
+      decisionMs: decisionMs,
+      listenMs,
+      clipDurationMs: clipMs,
+      completionRatio:
+        clipMs && listenMs != null ? Math.min(1, listenMs / clipMs) : null,
+      muted: params.muted ?? null,
+      genreIds,
+    });
+    if (params.replayed) {
+      void this.discoverRanking.recordEvent({
+        userId,
+        songId: params.songId,
+        artistId: song.artist_id,
+        eventType: 'clip_replay',
+        genreIds,
+      });
     }
 
     if (params.direction === 'right_like') {
@@ -2762,36 +2830,59 @@ export class SongsService {
     }
   }
 
+  async listDiscoverGenres(userId: string) {
+    return this.discoverRanking.listGenres(userId);
+  }
+
+  async saveDiscoverGenres(userId: string, genres: string[]) {
+    const selectedGenres = await this.discoverRanking.saveSelectedGenres(
+      userId,
+      genres,
+    );
+    return { selectedGenres };
+  }
+
+  async recordDiscoverEvent(
+    userId: string,
+    body: {
+      songId: string;
+      eventType: string;
+      artistId?: string;
+      decisionMs?: number;
+      listenMs?: number;
+      clipDurationMs?: number;
+      completionRatio?: number;
+      muted?: boolean;
+      genreIds?: string[];
+    },
+  ): Promise<{ ok: true }> {
+    await this.discoverRanking.recordEvent({
+      userId,
+      songId: body.songId,
+      artistId: body.artistId,
+      eventType: body.eventType,
+      decisionMs: body.decisionMs,
+      listenMs: body.listenMs,
+      clipDurationMs: body.clipDurationMs,
+      completionRatio: body.completionRatio,
+      muted: body.muted,
+      genreIds: body.genreIds,
+    });
+    return { ok: true };
+  }
+
+  async resetDiscoverDeck(
+    userId: string,
+    mode: 'keep_preferences' | 'full_reset',
+  ) {
+    return this.discoverRanking.resetDeck(userId, mode);
+  }
+
   async clearDiscoverSwipes(userId: string): Promise<{ removed: number }> {
-    const supabase = getSupabaseClient();
-    const { data: rows, error: listError } = await supabase
-      .from('discover_swipes')
-      .select('song_id')
-      .eq('user_id', userId);
-
-    if (listError) {
-      if (this.isMissingTableError(listError, 'discover_swipes')) {
-        return { removed: 0 };
-      }
-      throw new Error(
-        `Failed to load discover swipes for clear: ${listError.message}`,
-      );
-    }
-
-    const { error: deleteError } = await supabase
-      .from('discover_swipes')
-      .delete()
-      .eq('user_id', userId);
-    if (
-      deleteError &&
-      !this.isMissingTableError(deleteError, 'discover_swipes')
-    ) {
-      throw new Error(
-        `Failed to clear discover swipes: ${deleteError.message}`,
-      );
-    }
-
-    return { removed: (rows || []).length };
+    // Full reset keeps swipe rows for artist analytics. full_reset_at is what
+    // lets those songs show up in the deck again.
+    await this.discoverRanking.resetDeck(userId, 'full_reset');
+    return { removed: 0 };
   }
 
   async getDiscoverLikedList(

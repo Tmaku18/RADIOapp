@@ -73,6 +73,8 @@ class ReelVideo extends StatefulWidget {
     required this.url,
     required this.active,
     required this.paused,
+    this.onLoop,
+    this.onComplete,
   });
 
   final String url;
@@ -80,6 +82,8 @@ class ReelVideo extends StatefulWidget {
 
   /// The viewer tapped to pause this clip.
   final bool paused;
+  final VoidCallback? onLoop;
+  final VoidCallback? onComplete;
 
   @override
   State<ReelVideo> createState() => _ReelVideoState();
@@ -88,6 +92,8 @@ class ReelVideo extends StatefulWidget {
 class _ReelVideoState extends State<ReelVideo> {
   VideoPlayerController? _controller;
   bool _ready = false;
+  Duration _lastPosition = Duration.zero;
+  bool _completed = false;
   bool _failed = false;
   bool _tabVisible = true;
   bool _holdingRadio = false;
@@ -136,9 +142,31 @@ class _ReelVideoState extends State<ReelVideo> {
 
   void _disposeController() {
     final c = _controller;
+    c?.removeListener(_onPlayback);
     _controller = null;
     _ready = false;
+    _lastPosition = Duration.zero;
+    _completed = false;
     c?.dispose();
+  }
+
+  void _onPlayback() {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    final pos = c.value.position;
+    final dur = c.value.duration;
+    final total = dur.inMilliseconds;
+    if (total <= 0) return;
+    if (!_completed && pos.inMilliseconds > total * 0.9) {
+      _completed = true;
+      widget.onComplete?.call();
+    }
+    if (_lastPosition.inMilliseconds > total * 0.75 &&
+        pos.inMilliseconds < total * 0.2) {
+      _completed = false;
+      widget.onLoop?.call();
+    }
+    _lastPosition = pos;
   }
 
   Future<void> _init() async {
@@ -154,6 +182,7 @@ class _ReelVideoState extends State<ReelVideo> {
     try {
       await c.initialize();
       await c.setLooping(true);
+      c.addListener(_onPlayback);
       await c.setVolume(ReelSound.muted.value ? 0 : 1);
       if (!mounted || generation != _generation) return;
       setState(() => _ready = true);
@@ -266,12 +295,16 @@ class ReelAudio extends StatefulWidget {
     required this.coverUrl,
     required this.active,
     required this.paused,
+    this.onLoop,
+    this.onComplete,
   });
 
   final String audioUrl;
   final String coverUrl;
   final bool active;
   final bool paused;
+  final VoidCallback? onLoop;
+  final VoidCallback? onComplete;
 
   @override
   State<ReelAudio> createState() => _ReelAudioState();
@@ -282,6 +315,8 @@ class _ReelAudioState extends State<ReelAudio> {
   StreamSubscription<Duration>? _positionSub;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0);
   Duration _duration = Duration.zero;
+  Duration _lastPosition = Duration.zero;
+  bool _completed = false;
   bool _failed = false;
   bool _tabVisible = true;
   bool _holdingRadio = false;
@@ -359,6 +394,17 @@ class _ReelAudioState extends State<ReelAudio> {
         _progress.value = total > 0
             ? (position.inMilliseconds / total).clamp(0.0, 1.0)
             : 0.0;
+        if (total <= 0) return;
+        if (!_completed && position.inMilliseconds > total * 0.9) {
+          _completed = true;
+          widget.onComplete?.call();
+        }
+        if (_lastPosition.inMilliseconds > total * 0.75 &&
+            position.inMilliseconds < total * 0.2) {
+          _completed = false;
+          widget.onLoop?.call();
+        }
+        _lastPosition = position;
       });
       if (_failed && mounted) setState(() => _failed = false);
       return player;

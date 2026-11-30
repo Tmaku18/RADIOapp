@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Patch,
   Delete,
   Body,
@@ -64,6 +65,17 @@ export class SongsController {
     private readonly lyricsService: LyricsService,
     private readonly copyrightService: CopyrightService,
   ) {}
+
+  private async requireUserId(user: FirebaseUser): Promise<string> {
+    const supabase = getSupabaseClient();
+    const { data: userData } = await supabase
+      .from('users')
+      .select('id')
+      .eq('firebase_uid', user.uid)
+      .single();
+    if (!userData?.id) throw new BadRequestException('User not found');
+    return userData.id as string;
+  }
 
   private assertArtistProfileComplete(userData: {
     display_name?: string | null;
@@ -793,6 +805,7 @@ export class SongsController {
     @Query('cursor') cursor?: string,
     @Query('seed') seed?: string,
     @Query('stationId') stationId?: string,
+    @Query('genres') genres?: string,
   ) {
     const supabase = getSupabaseClient();
     let viewerId = '00000000-0000-0000-0000-000000000000';
@@ -813,7 +826,80 @@ export class SongsController {
       cursor,
       seed,
       stationId,
+      (genres ?? '')
+        .split(',')
+        .map((genre) => genre.trim())
+        .filter(Boolean),
     );
+  }
+
+  @Get('discover/genres')
+  @UseGuards(RolesGuard)
+  @Roles('listener', 'artist', 'service_provider', 'admin')
+  async listDiscoverGenres(@CurrentUser() user: FirebaseUser) {
+    const userId = await this.requireUserId(user);
+    return this.songsService.listDiscoverGenres(userId);
+  }
+
+  @Put('discover/preferences')
+  @UseGuards(RolesGuard)
+  @Roles('listener', 'artist', 'service_provider', 'admin')
+  async saveDiscoverPreferences(
+    @CurrentUser() user: FirebaseUser,
+    @Body() body: { selectedGenres?: string[] },
+  ) {
+    const userId = await this.requireUserId(user);
+    return this.songsService.saveDiscoverGenres(
+      userId,
+      Array.isArray(body?.selectedGenres) ? body.selectedGenres : [],
+    );
+  }
+
+  @Post('discover/events')
+  @UseGuards(RolesGuard)
+  @Roles('listener', 'artist', 'service_provider', 'admin')
+  async recordDiscoverEvent(
+    @CurrentUser() user: FirebaseUser,
+    @Body()
+    body: {
+      songId?: string;
+      eventType?: string;
+      artistId?: string;
+      decisionMs?: number;
+      listenMs?: number;
+      clipDurationMs?: number;
+      completionRatio?: number;
+      muted?: boolean;
+      genreIds?: string[];
+    },
+  ) {
+    if (!body?.songId || !body.eventType) {
+      throw new BadRequestException('songId and eventType are required');
+    }
+    const userId = await this.requireUserId(user);
+    return this.songsService.recordDiscoverEvent(userId, {
+      songId: body.songId,
+      eventType: body.eventType,
+      artistId: body.artistId,
+      decisionMs: body.decisionMs,
+      listenMs: body.listenMs,
+      clipDurationMs: body.clipDurationMs,
+      completionRatio: body.completionRatio,
+      muted: body.muted,
+      genreIds: body.genreIds,
+    });
+  }
+
+  @Post('discover/reset')
+  @UseGuards(RolesGuard)
+  @Roles('listener', 'artist', 'service_provider', 'admin')
+  async resetDiscoverDeck(
+    @CurrentUser() user: FirebaseUser,
+    @Body() body: { mode?: string },
+  ) {
+    const mode = body?.mode === 'full_reset' ? 'full_reset' : 'keep_preferences';
+    const userId = await this.requireUserId(user);
+    return this.songsService.resetDiscoverDeck(userId, mode);
   }
 
   @Post('discover/swipe')
@@ -827,6 +913,10 @@ export class SongsController {
       direction: 'left_skip' | 'right_like';
       decisionMs?: number;
       stationId?: string;
+      listenMs?: number;
+      clipDurationMs?: number;
+      replayed?: boolean;
+      muted?: boolean;
     },
   ) {
     if (!body?.songId) throw new BadRequestException('songId is required');
@@ -847,6 +937,10 @@ export class SongsController {
       direction: body.direction,
       decisionMs: body.decisionMs,
       stationId: body.stationId,
+      listenMs: body.listenMs,
+      clipDurationMs: body.clipDurationMs,
+      replayed: body.replayed,
+      muted: body.muted,
     });
   }
 

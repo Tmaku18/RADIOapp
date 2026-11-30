@@ -71,15 +71,25 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
   _FeedTab _tab = _FeedTab.reels;
   double _tabDrag = 0;
   final List<ProFeedPost> _posts = [];
-  String? _nextCursor;
+  String? _reelCursor;
+  String? _photoCursor;
+  String _reelSeed = '${DateTime.now().millisecondsSinceEpoch}-r';
+  String _photoSeed = '${DateTime.now().millisecondsSinceEpoch}-p';
+  bool _reelsFetched = false;
+  bool _photosFetched = false;
+  int _shownAtMs = DateTime.now().millisecondsSinceEpoch;
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
+  final Set<String> _seenPosts = {};
 
-  /// Extra pages pulled so a video-heavy or photo-heavy feed still fills the
-  /// tab the viewer is looking at. The backend has no media-type filter.
+  /// Extra pages pulled when a ranked page is still short.
   static const int _sparseTarget = 6;
   static const int _sparseMaxPages = 4;
+
+  bool get _videoTab => _tab == _FeedTab.reels;
+
+  String? get _nextCursor => _videoTab ? _reelCursor : _photoCursor;
 
   List<ProFeedPost> get _reels =>
       _posts.where((post) => post.mediaType == 'video').toList();
@@ -98,6 +108,8 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     if (widget.previewPosts != null) {
       _posts.addAll(widget.previewPosts!);
       _loading = false;
+      _reelsFetched = true;
+      _photosFetched = true;
     } else {
       _load();
     }
@@ -118,9 +130,15 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
 
   void _selectTab(_FeedTab tab) {
     if (_tab == tab) return;
+    if (_tab == _FeedTab.reels) _logReelLeave(_page);
     setState(() => _tab = tab);
     _publishChrome();
-    unawaited(_fillIfSparse());
+    final fetched = tab == _FeedTab.reels ? _reelsFetched : _photosFetched;
+    if (!fetched && widget.previewPosts == null) {
+      unawaited(_load());
+    } else {
+      unawaited(_fillIfSparse());
+    }
   }
 
   /// Reels sits to the left of Photos. A left swipe opens Photos; a right
@@ -146,27 +164,51 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     if (mounted) _load(refresh: true);
   }
 
+  void _rememberCursor(bool video, String? cursor) {
+    if (video) {
+      _reelCursor = cursor;
+      _reelsFetched = true;
+    } else {
+      _photoCursor = cursor;
+      _photosFetched = true;
+    }
+  }
+
   Future<void> _load({bool refresh = false}) async {
+    final video = _videoTab;
     setState(() {
       if (refresh) {
-        _posts.clear();
-        _nextCursor = null;
-        _page = 0;
+        _posts.removeWhere(
+          (post) => video ? post.mediaType == 'video' : post.mediaType != 'video',
+        );
+        if (video) {
+          _reelCursor = null;
+          _page = 0;
+          _reelSeed = '${DateTime.now().millisecondsSinceEpoch}-r';
+        } else {
+          _photoCursor = null;
+          _photoSeed = '${DateTime.now().millisecondsSinceEpoch}-p';
+        }
       }
       _loading = true;
       _error = null;
     });
     try {
-      final res = await _service.listFeed(scope: 'all');
+      final res = await _service.listFeed(
+        scope: 'all',
+        seed: video ? _reelSeed : _photoSeed,
+        mediaType: video ? 'video' : 'posts',
+      );
       if (!mounted) return;
       setState(() {
-        _posts
-          ..clear()
-          ..addAll(res.items);
-        _nextCursor = res.nextCursor;
-        _page = 0;
+        _posts.removeWhere(
+          (post) => video ? post.mediaType == 'video' : post.mediaType != 'video',
+        );
+        _posts.addAll(res.items);
+        _rememberCursor(video, res.nextCursor);
+        if (video) _page = 0;
       });
-      if (_pageController.hasClients) _pageController.jumpToPage(0);
+      if (video && _pageController.hasClients) _pageController.jumpToPage(0);
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not load feed.');
@@ -177,14 +219,21 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
   }
 
   Future<void> _loadMore({bool filling = false}) async {
-    if (_loadingMore || _nextCursor == null) return;
+    final video = _videoTab;
+    final cursor = video ? _reelCursor : _photoCursor;
+    if (_loadingMore || cursor == null) return;
     setState(() => _loadingMore = true);
     try {
-      final res = await _service.listFeed(scope: 'all', cursor: _nextCursor);
+      final res = await _service.listFeed(
+        scope: 'all',
+        cursor: cursor,
+        seed: video ? _reelSeed : _photoSeed,
+        mediaType: video ? 'video' : 'posts',
+      );
       if (!mounted) return;
       setState(() {
         _posts.addAll(res.items);
-        _nextCursor = res.nextCursor;
+        _rememberCursor(video, res.nextCursor);
       });
     } catch (_) {
       // ignore — keep current list visible
@@ -212,8 +261,46 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     }
   }
 
+  void _logFeed(ProFeedPost post, String eventType, {int? dwellMs, int? loopCount}) {
+    if (widget.previewPosts != null) return;
+    unawaited(
+      _service.logFeedEvents([
+        {
+          'postId': post.id,
+          'authorUserId': post.authorUserId,
+          'mediaType': post.mediaType,
+          'eventType': eventType,
+          if (dwellMs != null) 'dwellMs': dwellMs,
+          if (loopCount != null) 'loopCount': loopCount,
+        },
+      ]),
+    );
+  }
+
+  void _logImpression(ProFeedPost post) {
+    if (!_seenPosts.add(post.id)) return;
+    _logFeed(post, 'impression');
+  }
+
+  void _logReelLeave(int index) {
+    if (index < 0 || index >= _reels.length) return;
+    final post = _reels[index];
+    final dwell = DateTime.now().millisecondsSinceEpoch - _shownAtMs;
+    _logFeed(
+      post,
+      dwell < 1500 ? 'fast_scroll_skip' : 'view_dwell',
+      dwellMs: dwell,
+    );
+  }
+
   void _onPageChanged(int index) {
-    setState(() => _page = index);
+    final previous = _page;
+    if (previous != index) _logReelLeave(previous);
+    setState(() {
+      _page = index;
+      _shownAtMs = DateTime.now().millisecondsSinceEpoch;
+    });
+    if (index >= 0 && index < _reels.length) _logImpression(_reels[index]);
     if (index >= _reels.length - 3) _loadMore();
   }
 
@@ -377,6 +464,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
           active: i == _page && widget.isActive && _tab == _FeedTab.reels,
           onChange: _replacePost,
           onDeleted: () => _removePost(post.id),
+          onEvent: (event) => _logFeed(post, event),
         );
       },
     );
@@ -414,11 +502,13 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
             );
           }
           final post = photos[i];
+          _logImpression(post);
           return ProFeedPostCard(
             key: ValueKey(post.id),
             post: post,
             onChange: _replacePost,
             onDeleted: () => _removePost(post.id),
+            onEvent: (event) => _logFeed(post, event),
           );
         },
       ),

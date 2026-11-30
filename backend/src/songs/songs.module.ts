@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SongsController } from './songs.controller';
 import { SongsService } from './songs.service';
+import { DiscoverRankingService } from './discover-ranking.service';
 import { UploadsModule } from '../uploads/uploads.module';
 import { AdminModule } from '../admin/admin.module';
 import { CopyrightModule } from '../copyright/copyright.module';
@@ -20,7 +21,7 @@ import { ProRadioSubscriptionModule } from '../pro-radio-subscription/pro-radio-
     ProRadioSubscriptionModule,
   ],
   controllers: [SongsController],
-  providers: [SongsService],
-  exports: [SongsService],
+  providers: [SongsService, DiscoverRankingService],
+  exports: [SongsService, DiscoverRankingService],
 })
 export class SongsModule {}
