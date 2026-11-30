@@ -274,6 +274,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!_playerEverOpened) {
         setState(() => _playerEverOpened = true);
       }
+      // Opening the station must drop a Discover clip, including a second
+      // visit while the sheet is already partway open.
+      _restoredForSheet = false;
+      RadioBackgroundSyncService.instance.releaseDiscoverClip();
       _ensureRadioForSheet();
       _playerSheet.animateTo(1, curve: Curves.easeOutCubic);
       return;
@@ -285,10 +289,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (_playerSheet.value > 0) {
       _playerSheet.animateTo(0, curve: Curves.easeOutCubic);
     }
-    // Discover borrows the radio player for clips. Leaving that tab puts the
-    // live station back. Opening Radio does the same via the sheet.
+    // Discover clips stay on that tab. Home, Feed, and Pro get the station
+    // back in the mini player.
     if (prev == _tabDiscover && next != _tabDiscover) {
-      unawaited(RadioBackgroundSyncService.instance.playRadioIfDisplaced());
+      RadioBackgroundSyncService.instance.releaseDiscoverClip();
     }
   }
 

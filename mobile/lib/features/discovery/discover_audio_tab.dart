@@ -128,6 +128,7 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
   void _abandonClip() {
     _playEpoch++;
     _clipStopTimer?.cancel();
+    RadioBackgroundSyncService.instance.releaseDiscoverClip();
   }
 
   /// True only when this card's clip is loaded and can actually be heard.
@@ -223,11 +224,18 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
     }
   }
 
+  bool _clipLoadIsStale(int epoch, int discoverEpoch) {
+    return !widget.isActive ||
+        epoch != _playEpoch ||
+        discoverEpoch != RadioBackgroundSyncService.instance.discoverEpoch;
+  }
+
   Future<void> _autoplayCurrent({bool userInitiated = false}) async {
     _clipStopTimer?.cancel();
     final epoch = ++_playEpoch;
+    final discoverEpoch = RadioBackgroundSyncService.instance.discoverEpoch;
     final card = _currentCard;
-    if (!widget.isActive) return;
+    if (_clipLoadIsStale(epoch, discoverEpoch)) return;
     if (card == null || card.clipUrl.isEmpty) {
       if (!userInitiated && _radioOwnsPlayer()) return;
       try {
@@ -239,7 +247,7 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
     if (!userInitiated && _radioOwnsPlayer()) return;
 
     try {
-      await AudioPlayerService().loadSource(
+      final applied = await AudioPlayerService().loadSource(
         AudioSource.uri(
           Uri.parse(card.clipUrl),
           tag: MediaItem(
@@ -253,11 +261,12 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
           ),
         ),
         initialPosition: Duration.zero,
+        isStale: () => _clipLoadIsStale(epoch, discoverEpoch),
       );
-      if (!widget.isActive || epoch != _playEpoch) {
-        if (!widget.isActive) {
+      if (!applied || _clipLoadIsStale(epoch, discoverEpoch)) {
+        if (_clipLoadIsStale(epoch, discoverEpoch)) {
           unawaited(
-            RadioBackgroundSyncService.instance.playRadioIfDisplaced(),
+            RadioBackgroundSyncService.instance.reclaimFromDiscoverClip(),
           );
         }
         return;
@@ -267,12 +276,10 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
       final handler = AudioPlayerService.handler;
       await handler.setUserPaused(false);
       await handler.applyOutputVolume();
-      if (!widget.isActive || epoch != _playEpoch) {
-        if (!widget.isActive) {
-          unawaited(
-            RadioBackgroundSyncService.instance.playRadioIfDisplaced(),
-          );
-        }
+      if (_clipLoadIsStale(epoch, discoverEpoch)) {
+        unawaited(
+          RadioBackgroundSyncService.instance.reclaimFromDiscoverClip(),
+        );
         return;
       }
       unawaited(_player.play());

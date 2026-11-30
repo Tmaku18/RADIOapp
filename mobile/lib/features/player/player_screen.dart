@@ -403,6 +403,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool get _nonRadioOwnsPlayer {
     final tag = _audioPlayer.sequenceState.currentSource?.tag;
     if (tag is! MediaItem) return false;
+    if (tag.id.startsWith('discover:')) return true;
     final source = tag.extras?['source']?.toString();
     return source != null && source.isNotEmpty && source != 'radio';
   }

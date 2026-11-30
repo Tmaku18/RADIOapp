@@ -114,6 +114,30 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     await tuneStation(stationId);
   }
 
+  /// Bumped when the listener leaves Discover. An in-flight clip load that
+  /// started before this must not land on top of the station.
+  int _discoverEpoch = 0;
+
+  int get discoverEpoch => _discoverEpoch;
+
+  /// Discover clips only belong on the Discover tab. Stop one and put the
+  /// station back in the mini player.
+  void releaseDiscoverClip() {
+    _discoverEpoch++;
+    unawaited(reclaimFromDiscoverClip());
+  }
+
+  Future<void> reclaimFromDiscoverClip() async {
+    final handler = AudioPlayerService.handler;
+    if (handler.closedFromLiveCard) return;
+    final tag = _player.sequenceState.currentSource?.tag;
+    if (tag is! MediaItem || !tag.id.startsWith('discover:')) return;
+    try {
+      await _player.pause();
+    } catch (_) {}
+    await playRadioIfDisplaced();
+  }
+
   /// A Discover clip (or any other non-radio source) took the shared player.
   /// Put the live station back and play it out loud. No-op when radio is
   /// already the loaded source, so a deliberate mute on the station stays put.
