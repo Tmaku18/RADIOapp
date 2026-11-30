@@ -98,7 +98,6 @@ class AppRoutes {
   static const adminDashboard = '/admin';
   static const adminDjBooth = '/admin/dj-booth';
   static const allocatePlays = '/allocate-plays';
-  static const discoverCreateVideo = '/discover-create-video';
 
   /// Open an artist profile, optionally scrolled to [songId] in discography.
   static Future<T?> openArtistProfile<T extends Object?>(

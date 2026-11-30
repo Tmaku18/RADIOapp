@@ -10,6 +10,7 @@ class CaptureShutter extends StatelessWidget {
     required this.progress,
     this.recording = false,
     this.locked = false,
+    this.size = 84,
   });
 
   /// How much of the 15 second take is done, from 0 to 1.
@@ -19,14 +20,17 @@ class CaptureShutter extends StatelessWidget {
   /// Recording hands-free; the centre turns into a stop square.
   final bool locked;
 
+  /// Outer diameter. 84 matches the radio recorder; Post uses a smaller one.
+  final double size;
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<double>(
       valueListenable: progress,
       builder: (context, value, _) {
         return SizedBox(
-          width: 84,
-          height: 84,
+          width: size,
+          height: size,
           child: CustomPaint(
             painter: _ShutterPainter(
               progress: value.clamp(0, 1),
@@ -53,6 +57,7 @@ class HoldShutter extends StatefulWidget {
     required this.onLock,
     this.onZoomStart,
     this.onZoom,
+    this.size = 84,
   });
 
   final ValueNotifier<double> progress;
@@ -65,6 +70,8 @@ class HoldShutter extends StatefulWidget {
 
   /// Vertical travel since the press began; negative is up.
   final ValueChanged<double>? onZoom;
+
+  final double size;
 
   @override
   State<HoldShutter> createState() => _HoldShutterState();
@@ -110,8 +117,8 @@ class _HoldShutterState extends State<HoldShutter> {
   Widget build(BuildContext context) {
     final showLock = widget.recording && !widget.locked;
     return SizedBox(
-      width: 84,
-      height: 84,
+      width: widget.size,
+      height: widget.size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -163,6 +170,7 @@ class _HoldShutterState extends State<HoldShutter> {
               progress: widget.progress,
               recording: widget.recording,
               locked: widget.locked,
+              size: widget.size,
             ),
           ),
         ],
@@ -209,17 +217,19 @@ class _ShutterPainter extends CustomPainter {
 
     final inner = Paint()
       ..color = recording ? const Color(0xFFFF2D2D) : Colors.white;
+    final scale = size.width / 84;
     if (recording && locked) {
+      final side = 30 * scale;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: center, width: 30, height: 30),
-          const Radius.circular(6),
+          Rect.fromCenter(center: center, width: side, height: side),
+          Radius.circular(6 * scale),
         ),
         inner,
       );
       return;
     }
-    canvas.drawCircle(center, recording ? 28 : 32, inner);
+    canvas.drawCircle(center, (recording ? 28 : 32) * scale, inner);
   }
 
   @override

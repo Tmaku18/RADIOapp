@@ -56,12 +56,14 @@ class SocialShare {
     required String audioPath,
     required int startMs,
     required int durationMs,
+    int videoStartMs = 0,
   }) {
     return _mux('attachAudio', {
       'videoPath': videoPath,
       'audioPath': audioPath,
       'startMs': startMs,
       'durationMs': durationMs,
+      'videoStartMs': videoStartMs,
     });
   }
 

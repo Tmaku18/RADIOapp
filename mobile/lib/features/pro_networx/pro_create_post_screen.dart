@@ -15,6 +15,9 @@ import '../../core/services/pro_networx_service.dart';
 import 'widgets/reel_media.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../core/utils/image_crop_picker.dart';
+import 'post_song_camera_screen.dart';
+import 'post_song_review_screen.dart';
+import 'post_song_trim.dart';
 import 'widgets/post_soundtrack_sheet.dart';
 import 'widgets/post_tag_sheet.dart';
 
@@ -191,6 +194,63 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
     }
   }
 
+  /// Song section first, then a selfie take, then a full-screen trim.
+  /// The song is baked into the file, so the post does not also attach it
+  /// as a separate soundtrack.
+  Future<void> _recordWithSong() async {
+    if (_picking || _uploading) return;
+    final choice = await PostSoundtrackSheet.show(context);
+    if (choice == null || !mounted) return;
+    final source = SongRecordSource.fromChoice(choice);
+    if (source == null) {
+      setState(() => _error = 'That song has no audio to record with.');
+      return;
+    }
+    final navigator = Navigator.of(context);
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      while (mounted) {
+        final recorded = await navigator.push<String>(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => PostSongCameraScreen(
+              clipUrl: source.url,
+              songTitle: choice.label,
+              maxRecordSeconds: source.recordSeconds,
+              audioStartMs: source.audioStartMs,
+            ),
+          ),
+        );
+        if (!mounted || recorded == null || recorded.isEmpty) return;
+        final review = await navigator.push<PostSongReviewResult>(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => PostSongReviewScreen(
+              videoPath: recorded,
+              audioUrl: source.url,
+              audioStartMs: source.audioStartMs,
+              songTitle: choice.label,
+            ),
+          ),
+        );
+        if (!mounted || review == null) return;
+        if (review.rerecord) continue;
+        final path = review.videoPath;
+        if (path == null || path.isEmpty) return;
+        await _setPicked(XFile(path), kind: FeedMediaKind.video);
+        if (mounted) setState(() => _soundtrack = null);
+        return;
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not record: $e');
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   Future<void> _pickVideo(ImageSource source) async {
     if (_picking) return;
     setState(() {
@@ -339,10 +399,11 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Record video'),
+              title: const Text('Record with a song'),
+              subtitle: const Text('Pick a section, then record'),
               onTap: () {
                 Navigator.pop(ctx);
-                _pickVideo(ImageSource.camera);
+                unawaited(_recordWithSong());
               },
             ),
             ListTile(
@@ -570,26 +631,9 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
                   : _isAudio
                       ? _buildAudioPreview(file, surfaces)
                       : _kind == FeedMediaKind.video
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.movie_outlined, size: 40),
-                                const SizedBox(height: 8),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16),
-                                  child: Text(
-                                    file.path
-                                        .split(Platform.pathSeparator)
-                                        .last,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: surfaces.textMuted,
-                                        fontSize: 12),
-                                  ),
-                                ),
-                              ],
+                          ? _PickedVideoPreview(
+                              key: ValueKey(file.path),
+                              file: file,
                             )
                           : Image.file(file,
                               fit: BoxFit.cover, width: double.infinity),
@@ -717,5 +761,73 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
     final fraction = _uploadFraction;
     if (fraction == null) return 'Uploading…';
     return 'Uploading ${(fraction * 100).round()}%';
+  }
+}
+
+/// Shows the take in the composer so it stays visible while writing a caption.
+class _PickedVideoPreview extends StatefulWidget {
+  const _PickedVideoPreview({super.key, required this.file});
+
+  final File file;
+
+  @override
+  State<_PickedVideoPreview> createState() => _PickedVideoPreviewState();
+}
+
+class _PickedVideoPreviewState extends State<_PickedVideoPreview> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final controller = VideoPlayerController.file(widget.file);
+    _controller = controller;
+    unawaited(controller.initialize().then((_) {
+      if (!mounted) return;
+      setState(() {});
+    }).catchError((_) {
+      if (mounted) setState(() => _failed = true);
+    }));
+  }
+
+  @override
+  void dispose() {
+    unawaited(_controller?.dispose() ?? Future<void>.value());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (_failed || controller == null || !controller.value.isInitialized) {
+      return const Center(child: Icon(Icons.movie_outlined, size: 40));
+    }
+    return GestureDetector(
+      onTap: () {
+        if (controller.value.isPlaying) {
+          controller.pause();
+        } else {
+          controller.play();
+        }
+        setState(() {});
+      },
+      child: Stack(
+        alignment: Alignment.center,
+        fit: StackFit.expand,
+        children: [
+          FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: controller.value.size.width,
+              height: controller.value.size.height,
+              child: VideoPlayer(controller),
+            ),
+          ),
+          if (!controller.value.isPlaying)
+            const Icon(Icons.play_circle_fill, color: Colors.white70, size: 48),
+        ],
+      ),
+    );
   }
 }

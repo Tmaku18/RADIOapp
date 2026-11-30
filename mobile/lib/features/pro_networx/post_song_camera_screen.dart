@@ -12,26 +12,29 @@ import '../../core/services/audio_player_service.dart';
 import '../../widgets/camera_stage.dart';
 import '../../widgets/capture_shutter.dart';
 
-/// Full-screen selfie camera. Hold the circle to record. The clip starts after
-/// the microphone is already rolling.
-class DiscoverClipCameraScreen extends StatefulWidget {
-  const DiscoverClipCameraScreen({
+/// Full-screen selfie camera. Hold the circle to record. The chosen song
+/// section starts after the microphone is already rolling.
+class PostSongCameraScreen extends StatefulWidget {
+  const PostSongCameraScreen({
     super.key,
     required this.clipUrl,
     required this.songTitle,
     this.maxRecordSeconds = 15,
+    this.audioStartMs = 0,
   });
 
   final String clipUrl;
   final String songTitle;
   final int maxRecordSeconds;
 
+  /// Offset into [clipUrl] where the chosen section begins.
+  final int audioStartMs;
+
   @override
-  State<DiscoverClipCameraScreen> createState() =>
-      _DiscoverClipCameraScreenState();
+  State<PostSongCameraScreen> createState() => _PostSongCameraScreenState();
 }
 
-class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
+class _PostSongCameraScreenState extends State<PostSongCameraScreen> {
   final AudioPlayer _clipPlayer = AudioPlayer(
     handleInterruptions: false,
     handleAudioSessionActivation: false,
@@ -79,7 +82,7 @@ class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
     super.dispose();
   }
 
-  /// Silence live radio for countdown + take. Parent create-video resumes.
+  /// Silence live radio for the take. The Post composer keeps its own hold.
   /// Soft-mute alone is not enough: the music stream must hard-pause so the
   /// camera mic can start recording (iOS rejects startVideoRecording while
   /// another player still owns the session).
@@ -205,6 +208,10 @@ class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
     setState(() {});
   }
 
+  Duration get _audioStart => Duration(
+        milliseconds: widget.audioStartMs < 0 ? 0 : widget.audioStartMs,
+      );
+
   bool get _isFrontCamera =>
       _camera?.description.lensDirection == CameraLensDirection.front;
 
@@ -216,7 +223,7 @@ class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
   Future<void> _preloadClip() async {
     try {
       await _clipPlayer.setUrl(widget.clipUrl);
-      await _clipPlayer.seek(Duration.zero);
+      await _clipPlayer.seek(_audioStart);
       await _clipPlayer.pause();
     } catch (_) {}
   }
@@ -344,11 +351,11 @@ class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
             .setUrl(widget.clipUrl)
             .timeout(const Duration(seconds: 8));
       }
-      await _clipPlayer.seek(Duration.zero);
+      await _clipPlayer.seek(_audioStart);
       await _clipPlayer.setVolume(0.9);
       await _clipPlayer.play();
     } catch (e) {
-      debugPrint('DiscoverClipCamera: clip audio failed - $e');
+      debugPrint('PostSongCamera: clip audio failed - $e');
     }
   }
 
@@ -452,6 +459,21 @@ class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
                     icon: const Icon(Icons.close, color: Colors.white),
                   ),
                 ),
+                Positioned(
+                  top: 16,
+                  left: 56,
+                  right: 16,
+                  child: Text(
+                    widget.songTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      shadows: [Shadow(blurRadius: 8, color: Colors.black)],
+                    ),
+                  ),
+                ),
                 if (_error != null)
                   Positioned(
                     left: 24,
@@ -467,9 +489,10 @@ class _DiscoverClipCameraScreenState extends State<DiscoverClipCameraScreen> {
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom: 28,
+                    bottom: 12,
                     child: Center(
                       child: HoldShutter(
+                        size: 68,
                         progress: _recordProgress,
                         recording: _recording,
                         locked: _locked,

@@ -46,7 +46,7 @@
 | Artist scope Everyone / Following / Liked | missing | done | done | done | Mobile Discover and Search; Everyone is the default |
 | Search as you type with genre filter | partial | done | done | done | Web: search, sort, and genre filter on `/discover` Artists. Mobile: `/search` covers songs, artists, people |
 | Discover library (liked, disliked, favorites, playlists) | done | done | done | done | Web `/social/discover/list`, `/browse/saved` |
-| Create video to a liked clip | done | done | done | done | |
+| Create video to a liked clip | done | done | done | done | Mobile: Feed → Post → Record with a song |
 | Feed posts (photo, video, audio) | done | done | done | done | |
 | The Chat Room | done | done | done | done | |
 | DMs, message requests, reactions, media | done | done | done | done | |

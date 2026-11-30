@@ -195,7 +195,7 @@ The old credit bank (buy credits, then allocate to songs) is retired. `/artist/s
 | **Discover artists** | Glass artist cards sorted Popular / Most songs / Recent | ✅ | ✅ | `GET /songs/artists/search`, `GET /discovery/people` |
 | **Artist scope** | Everyone (default) / Following / Liked | — | ✅ | `GET /songs/discover/liked-artists` |
 | **Discover library** | Liked, disliked, favorites, playlists | ✅ | ✅ | `/songs/discover/list`, `/songs/library`, `/songs/favorites` |
-| **Create video** | Record a selfie video to a liked clip with countdown, preview, and re-record | ✅ | ✅ | Feed upload endpoints |
+| **Create video** | Record a selfie to a chosen song section, trim it, then post. Mobile starts from Feed → Post | ✅ | ✅ | Feed upload endpoints |
 | **Search** | Search as you type across songs, artists, and people; artist results as glass cards with sort, scope, and genre filters | ✅ (Discover → Artists) | ✅ | `GET /growth/search`, `GET /songs/artists/search` |
 | **People directory & map** | Find artists and Catalysts by role, service, location; heat map and clusters at a general vicinity | ✅ | ✅ | `/discovery/people/directory`, `/discovery/map/*` |
 | **Studios** | Studio directory with rate cards and photo uploads; studio pages; owners edit My Studio | ✅ | ✅ | `studios` module |

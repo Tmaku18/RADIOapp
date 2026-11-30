@@ -81,7 +81,6 @@ final List<({String name, Object? args, bool expectNull})> _routeCases = [
   (name: AppRoutes.livePerformances, args: null, expectNull: false),
   (name: AppRoutes.adminDashboard, args: null, expectNull: false),
   (name: AppRoutes.allocatePlays, args: null, expectNull: false), // filled in test
-  (name: AppRoutes.discoverCreateVideo, args: null, expectNull: false),
 ];
 
 void main() {
@@ -138,7 +137,6 @@ void main() {
         AppRoutes.livePerformances,
         AppRoutes.adminDashboard,
         AppRoutes.allocatePlays,
-        AppRoutes.discoverCreateVideo,
       ];
 
       expect(_routeCases.map((c) => c.name).toSet(), allRoutes.toSet());

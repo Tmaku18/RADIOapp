@@ -176,20 +176,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen>
           ),
           actions: [
             IconButton(
-              onPressed: () {
-                Navigator.pushNamed(
-                  context,
-                  AppRoutes.discoverCreateVideo,
-                ).then((_) {
-                  unawaited(
-                    _libraryKey.currentState?.reload() ?? Future<void>.value(),
-                  );
-                });
-              },
-              tooltip: 'Create Video',
-              icon: const Icon(Icons.video_call_outlined),
-            ),
-            IconButton(
               onPressed: _onAppBarRefresh,
               tooltip: 'Refresh',
               icon: const Icon(Icons.refresh),
@@ -611,8 +597,8 @@ class _LibraryTabState extends State<_LibraryTab> {
   final AudioPlayer _player = AudioPlayerService().player;
   StreamSubscription<PlayerState>? _playerStateSub;
 
-  // favorites = ⭐ · liked = Discover swipes · music = purchases.
-  String _section = 'favorites';
+  // liked = Discover swipes · favorites = ⭐ · music = purchases.
+  String _section = 'liked';
   bool _favoritesLoading = true;
   List<LibrarySong> _favorites = const [];
   String? _busyFavoriteId;
@@ -917,14 +903,14 @@ class _LibraryTabState extends State<_LibraryTab> {
             child: SegmentedButton<String>(
               segments: const [
                 ButtonSegment(
-                  value: 'favorites',
-                  label: Text('Favorites'),
-                  icon: Icon(Icons.star_outline),
-                ),
-                ButtonSegment(
                   value: 'liked',
                   label: Text('Liked'),
                   icon: Icon(Icons.favorite_border),
+                ),
+                ButtonSegment(
+                  value: 'favorites',
+                  label: Text('Favorites'),
+                  icon: Icon(Icons.star_outline),
                 ),
                 ButtonSegment(
                   value: 'music',
@@ -1174,26 +1160,6 @@ class _LibraryTabState extends State<_LibraryTab> {
                     songId: item.songId,
                     songTitle: item.title,
                   ),
-                  if (item.isLiked && item.clipUrl.trim().isNotEmpty)
-                    IconButton(
-                      tooltip: 'Make video',
-                      onPressed: busy
-                          ? null
-                          : () {
-                              Navigator.pushNamed(
-                                context,
-                                AppRoutes.discoverCreateVideo,
-                                arguments: {
-                                  'clipUrl': item.clipUrl,
-                                  'title': item.title,
-                                  'artistName': item.artistDisplayName ??
-                                      item.artistName,
-                                  'songId': item.songId,
-                                },
-                              );
-                            },
-                      icon: const Icon(Icons.videocam_outlined),
-                    ),
                   IconButton(
                     tooltip: playing ? 'Pause clip' : 'Play clip',
                     onPressed: busy ? null : () => _playDiscoverClip(item),

@@ -43,6 +43,7 @@ object ClipMuxer {
         audioPath: String,
         startMs: Int,
         durationMs: Int,
+        videoStartMs: Int = 0,
         onDone: (path: String?, error: String?) -> Unit,
     ) {
         if (active != null) {
@@ -82,10 +83,13 @@ object ClipMuxer {
                 return
             }
             val audioRemain = if (audioDur > 0) audioDur - start else durationMs.toLong()
+            val videoStart = videoStartMs.coerceAtLeast(0).toLong()
             var clip = durationMs.coerceAtLeast(500).toLong().coerceAtMost(audioRemain)
             if (videoPath != null) {
                 val videoDur = mediaDurationMs(visualFile)
-                if (videoDur > 0) clip = clip.coerceAtMost(videoDur)
+                if (videoDur > 0) {
+                    clip = clip.coerceAtMost((videoDur - videoStart).coerceAtLeast(0))
+                }
             }
             if (clip < 400) {
                 finish(null, "The song ended before the clip")
@@ -94,7 +98,17 @@ object ClipMuxer {
 
             val keepMic = videoPath != null && hasAudio(visualFile)
             val visual = if (videoPath != null) {
-                EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(visualFile)))
+                EditedMediaItem.Builder(
+                    MediaItem.Builder()
+                        .setUri(Uri.fromFile(visualFile))
+                        .setClippingConfiguration(
+                            MediaItem.ClippingConfiguration.Builder()
+                                .setStartPositionMs(videoStart)
+                                .setEndPositionMs(videoStart + clip)
+                                .build(),
+                        )
+                        .build(),
+                )
                     .setRemoveAudio(!keepMic)
                     .build()
             } else {

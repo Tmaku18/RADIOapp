@@ -194,6 +194,7 @@ import flutter_local_notifications
       let audioPath = args?["audioPath"] as? String ?? ""
       let startMs = args?["startMs"] as? Int ?? 0
       let durationMs = args?["durationMs"] as? Int ?? 15000
+      let videoStartMs = args?["videoStartMs"] as? Int ?? 0
       let videoPath = args?["videoPath"] as? String
       let imagePath = args?["imagePath"] as? String
       guard !audioPath.isEmpty, videoPath?.isEmpty == false || imagePath?.isEmpty == false else {
@@ -205,7 +206,8 @@ import flutter_local_notifications
         imagePath: imagePath,
         audioPath: audioPath,
         startMs: startMs,
-        durationMs: durationMs
+        durationMs: durationMs,
+        videoStartMs: videoStartMs
       ) { muxResult in
         switch muxResult {
         case .success(let path):
@@ -333,6 +335,7 @@ private enum ClipMux {
     audioPath: String,
     startMs: Int,
     durationMs: Int,
+    videoStartMs: Int = 0,
     completion: @escaping (Result<String, Error>) -> Void
   ) {
     DispatchQueue.global(qos: .userInitiated).async {
@@ -352,7 +355,8 @@ private enum ClipMux {
           video: visual,
           audio: URL(fileURLWithPath: audioPath),
           startMs: startMs,
-          durationMs: durationMs
+          durationMs: durationMs,
+          videoStartMs: videoPath?.isEmpty == false ? videoStartMs : 0
         )
         DispatchQueue.main.async { completion(.success(out.path)) }
       } catch {
@@ -485,7 +489,13 @@ private enum ClipMux {
     return asset
   }
 
-  private static func mix(video: URL, audio: URL, startMs: Int, durationMs: Int) throws -> URL {
+  private static func mix(
+    video: URL,
+    audio: URL,
+    startMs: Int,
+    durationMs: Int,
+    videoStartMs: Int
+  ) throws -> URL {
     let videoAsset = try loadAsset(video)
     let audioAsset = try loadAsset(audio)
     guard let videoTrack = videoAsset.tracks(withMediaType: .video).first else {
@@ -495,13 +505,16 @@ private enum ClipMux {
       throw ClipMuxError.unreadable("The song has no audio")
     }
     let start = CMTime(value: CMTimeValue(max(0, startMs)), timescale: 1000)
+    let videoStart = CMTime(value: CMTimeValue(max(0, videoStartMs)), timescale: 1000)
     let wanted = CMTime(value: CMTimeValue(max(500, durationMs)), timescale: 1000)
-    let videoClip = CMTimeMinimum(videoTrack.timeRange.duration, wanted)
+    let videoRemain = CMTimeSubtract(videoTrack.timeRange.duration, videoStart)
+    let videoClip = CMTimeMinimum(videoRemain, wanted)
     let remain = CMTimeSubtract(audioAsset.duration, start)
     let clip = CMTimeMinimum(videoClip, remain)
     if clip.seconds < 0.4 {
       throw ClipMuxError.tooShort
     }
+    let videoRangeStart = CMTimeAdd(videoTrack.timeRange.start, videoStart)
 
     let composition = AVMutableComposition()
     guard
@@ -516,7 +529,11 @@ private enum ClipMux {
     else {
       throw ClipMuxError.unreadable("Could not add the song")
     }
-    try compVideo.insertTimeRange(CMTimeRange(start: .zero, duration: clip), of: videoTrack, at: .zero)
+    try compVideo.insertTimeRange(
+      CMTimeRange(start: videoRangeStart, duration: clip),
+      of: videoTrack,
+      at: .zero
+    )
     compVideo.preferredTransform = videoTrack.preferredTransform
     try compAudio.insertTimeRange(CMTimeRange(start: start, duration: clip), of: audioTrack, at: .zero)
 
@@ -527,7 +544,11 @@ private enum ClipMux {
         withMediaType: .audio,
         preferredTrackID: kCMPersistentTrackID_Invalid
        ) {
-      try compMic.insertTimeRange(CMTimeRange(start: .zero, duration: clip), of: mic, at: .zero)
+      try compMic.insertTimeRange(
+        CMTimeRange(start: CMTimeAdd(mic.timeRange.start, videoStart), duration: clip),
+        of: mic,
+        at: .zero
+      )
       let micMix = AVMutableAudioMixInputParameters(track: compMic)
       micMix.setVolume(1, at: .zero)
       mixInputs.append(micMix)

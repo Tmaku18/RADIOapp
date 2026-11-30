@@ -45,7 +45,6 @@ import '../../features/studio/studio_screen.dart';
 import '../../features/studios/my_studio_screen.dart';
 import '../../features/studios/studio_profile_screen.dart';
 import '../../features/studios/studios_hub_screen.dart';
-import '../../features/discovery/discover_create_video_screen.dart';
 import '../../features/upload/upload_screen.dart';
 import '../../features/yield/yield_screen.dart';
 import '../../features/auth/phone_mfa_gate.dart';
@@ -280,17 +279,6 @@ class AppRouter {
           return _route(BuyPlaysScreen(song: args), settings);
         }
         return _unknown(settings);
-      case AppRoutes.discoverCreateVideo:
-        final createArgs = args is Map ? args : null;
-        return _route(
-          DiscoverCreateVideoScreen(
-            initialClipUrl: createArgs?['clipUrl']?.toString(),
-            initialSongTitle: createArgs?['title']?.toString(),
-            initialArtistName: createArgs?['artistName']?.toString(),
-            initialSongId: createArgs?['songId']?.toString(),
-          ),
-          settings,
-        );
       default:
         return null;
     }

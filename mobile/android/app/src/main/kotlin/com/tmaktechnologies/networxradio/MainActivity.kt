@@ -111,6 +111,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     val audioPath = call.argument<String>("audioPath")
                     val startMs = call.argument<Int>("startMs") ?: 0
                     val durationMs = call.argument<Int>("durationMs") ?: 15000
+                    val videoStartMs = call.argument<Int>("videoStartMs") ?: 0
                     val videoPath = call.argument<String>("videoPath")
                     val imagePath = call.argument<String>("imagePath")
                     if (audioPath.isNullOrBlank() ||
@@ -125,6 +126,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                             audioPath,
                             startMs,
                             durationMs,
+                            if (videoPath.isNullOrBlank()) 0 else videoStartMs,
                         ) { path, error ->
                             if (path != null) result.success(path)
                             else result.error("mux_failed", error ?: "Could not add the song", null)
