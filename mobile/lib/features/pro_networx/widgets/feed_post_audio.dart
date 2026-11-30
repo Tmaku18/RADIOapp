@@ -73,7 +73,22 @@ class _FeedPostAudioState extends State<FeedPostAudio> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
+  }
+
+  void _yieldToRadio() {
+    if (!_playing && !_didSoftPauseRadio) return;
+    _didSoftPauseRadio = false;
+    final player = _player;
+    if (player != null) unawaited(player.pause());
+    if (mounted) setState(() => _playing = false);
+  }
+
+  @override
   void dispose() {
+    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
     _stateSub?.cancel();
     _positionSub?.cancel();
     _player?.dispose();
@@ -142,8 +157,14 @@ class _FeedPostAudioState extends State<FeedPostAudio> {
       return;
     }
     // Silence radio before buffering so it never overlaps the feed track.
+    final takeover = AudioPlayerService.handler.radioTakeover.value;
     await _softPauseRadio();
     final player = await _ensurePlayer();
+    if (AudioPlayerService.handler.radioTakeover.value != takeover) {
+      _didSoftPauseRadio = false;
+      if (player != null) unawaited(player.pause());
+      return;
+    }
     if (player == null) {
       await _softResumeRadioIfNeeded();
       return;

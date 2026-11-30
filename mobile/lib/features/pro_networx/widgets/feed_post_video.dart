@@ -57,6 +57,7 @@ class _FeedPostVideoState extends State<FeedPostVideo> {
   @override
   void initState() {
     super.initState();
+    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
     _init();
   }
 
@@ -124,9 +125,23 @@ class _FeedPostVideoState extends State<FeedPostVideo> {
 
   @override
   void dispose() {
+    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
     _disposeController();
     unawaited(_softResumeRadioIfNeeded());
     super.dispose();
+  }
+
+  /// The listener started the radio. Mute this clip and forget the hold so
+  /// a later unmute can take the output back.
+  void _yieldToRadio() {
+    if (!_didSoftPauseRadio && _muted) return;
+    _didSoftPauseRadio = false;
+    final c = _controller;
+    if (c != null && c.value.isInitialized) {
+      unawaited(c.setVolume(0));
+    }
+    if (!mounted) return;
+    setState(() => _muted = true);
   }
 
   Future<void> _softPauseRadio() async {
@@ -356,6 +371,7 @@ class _FeedVideoFullscreenPageState extends State<_FeedVideoFullscreenPage>
         curve: Curves.easeOutCubic,
       );
     });
+    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
     unawaited(_init());
   }
 
@@ -381,10 +397,23 @@ class _FeedVideoFullscreenPageState extends State<_FeedVideoFullscreenPage>
 
   @override
   void dispose() {
+    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
     _drag.dispose();
     _controller?.dispose();
     unawaited(_softResumeRadioIfNeeded());
     super.dispose();
+  }
+
+  void _yieldToRadio() {
+    if (!_didSoftPauseRadio && _muted) return;
+    _didSoftPauseRadio = false;
+    final c = _controller;
+    if (c != null && c.value.isInitialized) {
+      unawaited(c.setVolume(0));
+      unawaited(c.pause());
+    }
+    if (!mounted) return;
+    setState(() => _muted = true);
   }
 
   Future<void> _dismiss() async {

@@ -103,6 +103,7 @@ class _ReelVideoState extends State<ReelVideo> {
   void initState() {
     super.initState();
     ReelSound.muted.addListener(_onSoundChanged);
+    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
     unawaited(_init());
   }
 
@@ -132,6 +133,7 @@ class _ReelVideoState extends State<ReelVideo> {
   @override
   void dispose() {
     ReelSound.muted.removeListener(_onSoundChanged);
+    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
     _generation++;
     _syncRadio(audible: false);
     _disposeController();
@@ -139,6 +141,19 @@ class _ReelVideoState extends State<ReelVideo> {
   }
 
   void _onSoundChanged() => unawaited(_sync());
+
+  /// The listener started the radio. Silence this clip without releasing the
+  /// hold — the handler already cleared every hold.
+  void _yieldToRadio() {
+    _holdingRadio = false;
+    final c = _controller;
+    if (c != null && c.value.isInitialized) {
+      unawaited(c.setVolume(0));
+    }
+    if (!ReelSound.muted.value) {
+      ReelSound.muted.value = true;
+    }
+  }
 
   void _disposeController() {
     final c = _controller;
@@ -196,6 +211,7 @@ class _ReelVideoState extends State<ReelVideo> {
   Future<void> _sync() async {
     final c = _controller;
     if (c == null || !_ready || !mounted) return;
+    final takeover = AudioPlayerService.handler.radioTakeover.value;
     final muted = ReelSound.muted.value;
     final wantPlay = widget.active && !widget.paused && _tabVisible;
     try {
@@ -209,6 +225,7 @@ class _ReelVideoState extends State<ReelVideo> {
     } catch (_) {
       // The controller can be disposed mid-swipe. The next sync recovers.
     }
+    if (AudioPlayerService.handler.radioTakeover.value != takeover) return;
     _syncRadio(audible: wantPlay && !muted);
   }
 
@@ -326,6 +343,7 @@ class _ReelAudioState extends State<ReelAudio> {
   void initState() {
     super.initState();
     ReelSound.muted.addListener(_onSoundChanged);
+    AudioPlayerService.handler.radioTakeover.addListener(_yieldToRadio);
     unawaited(_sync());
   }
 
@@ -354,6 +372,7 @@ class _ReelAudioState extends State<ReelAudio> {
   @override
   void dispose() {
     ReelSound.muted.removeListener(_onSoundChanged);
+    AudioPlayerService.handler.radioTakeover.removeListener(_yieldToRadio);
     _generation++;
     _syncRadio(audible: false);
     unawaited(_positionSub?.cancel());
@@ -364,6 +383,18 @@ class _ReelAudioState extends State<ReelAudio> {
   }
 
   void _onSoundChanged() => unawaited(_sync());
+
+  /// The listener started the radio. Stop this clip without releasing the
+  /// hold — the handler already cleared every hold.
+  void _yieldToRadio() {
+    _holdingRadio = false;
+    if (!ReelSound.muted.value) {
+      ReelSound.muted.value = true;
+      return;
+    }
+    final player = _player;
+    if (player != null) unawaited(player.pause());
+  }
 
   Future<void> _releasePlayer() async {
     _generation++;
@@ -419,6 +450,7 @@ class _ReelAudioState extends State<ReelAudio> {
 
   Future<void> _sync() async {
     if (!mounted) return;
+    final takeover = AudioPlayerService.handler.radioTakeover.value;
     final wantPlay =
         widget.active &&
         !widget.paused &&
@@ -434,10 +466,12 @@ class _ReelAudioState extends State<ReelAudio> {
           _tabVisible &&
           !ReelSound.muted.value;
       if (!stillWanted) return;
+      if (AudioPlayerService.handler.radioTakeover.value != takeover) return;
       _syncRadio(audible: true);
       unawaited(player.play());
       return;
     }
+    if (AudioPlayerService.handler.radioTakeover.value != takeover) return;
     _syncRadio(audible: false);
     final player = _player;
     if (player == null) return;

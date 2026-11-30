@@ -280,9 +280,9 @@ class DimensionPlayerController extends ChangeNotifier {
   Future<void> togglePlay() async {
     final handler = AudioPlayerService.handler;
     if (isPlaying) {
-      await handler.setUserPaused(true);
+      await handler.setUserPaused(true, fromUser: true);
     } else {
-      await handler.setUserPaused(false);
+      await handler.setUserPaused(false, fromUser: true);
       if (!_player.playerState.playing) {
         await _player.play();
       }

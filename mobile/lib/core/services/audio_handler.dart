@@ -147,6 +147,10 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
 
   final ValueNotifier<bool> userPausedNotifier = ValueNotifier(false);
 
+  /// Bumps when the listener starts the radio. Feed clips and other players
+  /// listen and go silent so the two never play at the same time.
+  final ValueNotifier<int> radioTakeover = ValueNotifier(0);
+
   /// Android Auto / a shared station link asks the app to retune.
   Future<void> Function(String stationId)? onTuneStation;
 
@@ -391,6 +395,14 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  /// The listener started the radio. Drop every external hold and tell those
+  /// players to go silent before the station comes back.
+  void _yieldExternalAudio() {
+    _externalAudioHolds = 0;
+    _resumeRadioAfterExternal = false;
+    radioTakeover.value++;
+  }
+
   /// Drop one hold. Radio resumes only when the last hold is gone and it was
   /// actually playing before the first hold.
   void releaseExternalAudio() {
@@ -410,6 +422,11 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> setUserPaused(bool paused, {bool fromUser = false}) async {
     if (fromUser) _radioMutedByUser = paused;
     if (!paused) _silencedByOtherApp = false;
+    // A listener pressing play takes the output back. Automatic resumes do
+    // not, so a feed clip can keep the station quiet until they ask for it.
+    if (!paused && fromUser) {
+      _yieldExternalAudio();
+    }
     if (!paused && _externalAudioHolds > 0) {
       await _forceExternalSilence();
       return;
