@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -226,6 +227,54 @@ export class CaptionDto {
   @IsOptional()
   @IsString()
   caption?: string;
+}
+
+/** Multipart fields shared by feed create routes. Extra keys stay strings. */
+export class FeedCreateFieldsDto {
+  @IsOptional()
+  @IsString()
+  caption?: string;
+
+  @IsOptional()
+  @IsString()
+  path?: string;
+
+  @IsOptional()
+  @IsString()
+  mediaType?: string;
+
+  @IsOptional()
+  @IsString()
+  contentType?: string;
+
+  @IsOptional()
+  @IsString()
+  soundtrackSongId?: string;
+
+  /** discover | sample | full */
+  @IsOptional()
+  @IsString()
+  soundtrackSource?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  soundtrackStartSeconds?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  soundtrackEndSeconds?: number;
+
+  /** "1" / "true" mutes the original video. Sent as text from multipart. */
+  @IsOptional()
+  @IsString()
+  videoMuted?: string;
+
+  /** Comma-separated user ids. */
+  @IsOptional()
+  @IsString()
+  taggedUserIds?: string;
 }
 
 export class ClipWindowDto {

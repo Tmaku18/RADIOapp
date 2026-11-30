@@ -7,10 +7,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/brand/brand_assets.dart';
+import '../../core/models/pro_networx_models.dart';
 import '../../core/navigation/home_tab_intent.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/pro_networx_service.dart';
 import '../../core/theme/networx_extensions.dart';
+import '../../core/utils/image_crop_picker.dart';
+import 'widgets/post_soundtrack_sheet.dart';
+import 'widgets/post_tag_sheet.dart';
 
 /// Compose screen for sharing an image, short video, or audio track to the
 /// Pro-Networx feed. Audio can ride behind a picture, or post on its own with
@@ -44,6 +48,9 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
   File? _file;
   FeedMediaKind _kind = FeedMediaKind.image;
   File? _cover;
+  SoundtrackChoice? _soundtrack;
+  List<TaggableUser> _tags = const [];
+  bool _videoMuted = false;
   bool _uploading = false;
   bool _picking = false;
   String? _error;
@@ -82,7 +89,13 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
         imageQuality: 85,
         maxWidth: 2048,
       );
-      await _setPicked(picked, kind: FeedMediaKind.image);
+      if (picked == null || !mounted) return;
+      final cropped = await ImageCropPicker.cropPostPhoto(
+        context: context,
+        file: File(picked.path),
+      );
+      if (cropped == null) return;
+      await _setPicked(XFile(cropped.path), kind: FeedMediaKind.image);
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not pick that image: $e');
     } finally {
@@ -103,8 +116,13 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
         imageQuality: 85,
         maxWidth: 2048,
       );
-      if (picked == null) return;
-      final file = File(picked.path);
+      if (picked == null || !mounted) return;
+      final cropped = await ImageCropPicker.cropPostPhoto(
+        context: context,
+        file: File(picked.path),
+      );
+      if (cropped == null) return;
+      final file = cropped;
       if (await file.length() > _maxCoverSizeBytes) {
         if (mounted) setState(() => _error = 'Cover image is too large.');
         return;
@@ -211,8 +229,54 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
       _file = file;
       _kind = kind;
       if (kind != FeedMediaKind.audio) _cover = null;
+      if (kind == FeedMediaKind.audio) _soundtrack = null;
       _error = null;
     });
+  }
+
+  Future<void> _editPhoto() async {
+    final file = _file;
+    if (file == null || _kind != FeedMediaKind.image || _picking) return;
+    setState(() => _picking = true);
+    try {
+      final cropped = await ImageCropPicker.cropPostPhoto(
+        context: context,
+        file: file,
+      );
+      if (cropped == null || !mounted) return;
+      setState(() => _file = cropped);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _pickSoundtrack() async {
+    final choice = await PostSoundtrackSheet.show(context);
+    if (choice == null || !mounted) return;
+    setState(() {
+      _soundtrack = choice;
+      if (_kind == FeedMediaKind.video) _videoMuted = true;
+    });
+  }
+
+  Future<void> _pickTags() async {
+    final next = await PostTagSheet.show(context, initial: _tags);
+    if (next == null || !mounted) return;
+    setState(() => _tags = next);
+  }
+
+  FeedPublishExtras? _publishExtras() {
+    final soundtrack = _soundtrack;
+    final tags = _tags.map((user) => user.userId).toList();
+    if (soundtrack == null && tags.isEmpty && !_videoMuted) return null;
+    return FeedPublishExtras(
+      soundtrackSongId: soundtrack?.song.songId,
+      soundtrackSource: soundtrack?.source,
+      soundtrackStartSeconds: soundtrack?.startSeconds,
+      soundtrackEndSeconds: soundtrack?.endSeconds,
+      videoMuted: _kind == FeedMediaKind.video && _videoMuted,
+      taggedUserIds: tags,
+    );
   }
 
   void _showPickSheet() {
@@ -319,11 +383,13 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
       final caption = _captionCtrl.text.trim();
       // Video and audio stream straight to storage; images stay on the API path
       // so their bytes still pass server-side moderation.
+      final extras = _publishExtras();
       final post = _kind == FeedMediaKind.image
           ? await _service.createFeedPost(
               file,
               caption: caption.isEmpty ? null : caption,
               kind: _kind,
+              extras: extras,
               onProgress: _onUploadProgress,
             )
           : await _service.createFeedPostViaStorage(
@@ -331,6 +397,7 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
               caption: caption.isEmpty ? null : caption,
               kind: _kind,
               cover: _isAudio ? _cover : null,
+              extras: extras,
               onProgress: _onUploadProgress,
             );
       if (!mounted) return;
@@ -511,12 +578,57 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
                     icon: const Icon(Icons.close, size: 18),
                     label: const Text('Remove'),
                   ),
+                if (_kind == FeedMediaKind.image)
+                  TextButton.icon(
+                    onPressed: _uploading || _picking ? null : _editPhoto,
+                    icon: const Icon(Icons.crop, size: 18),
+                    label: const Text('Edit'),
+                  ),
                 TextButton.icon(
                   onPressed: _uploading || _picking ? null : _showPickSheet,
                   icon: const Icon(Icons.swap_horiz, size: 18),
                   label: const Text('Change'),
                 ),
               ],
+            ),
+          if (file != null && _kind != FeedMediaKind.audio) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.music_note_outlined),
+              title: Text(_soundtrack == null ? 'Add audio' : _soundtrack!.label),
+              subtitle: const Text('A song you liked on Networx Radio'),
+              trailing: _soundtrack == null
+                  ? const Icon(Icons.chevron_right)
+                  : IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: _uploading
+                          ? null
+                          : () => setState(() => _soundtrack = null),
+                    ),
+              onTap: _uploading ? null : _pickSoundtrack,
+            ),
+          ],
+          if (file != null && _kind == FeedMediaKind.video)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mute original video'),
+              subtitle: const Text(
+                'Turn off the video sound and use a song from Networx Radio',
+              ),
+              value: _videoMuted,
+              onChanged: _uploading
+                  ? null
+                  : (value) => setState(() => _videoMuted = value),
+            ),
+          if (file != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_add_alt_outlined),
+              title: Text(_tags.isEmpty
+                  ? 'Tag people'
+                  : _tags.map((user) => user.label).join(', ')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _uploading ? null : _pickTags,
             ),
           const SizedBox(height: 8),
           TextField(

@@ -17,6 +17,7 @@ import '../../../widgets/safety/report_block_sheet.dart';
 import 'pro_network_paywall_sheet.dart';
 import 'feed_post_likes_sheet.dart';
 import 'reel_media.dart';
+import 'soundtrack_credit.dart';
 import 'share_post_sheet.dart';
 
 /// Who is signed in, fetched once and shared by every reel on screen.
@@ -277,6 +278,7 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                     url: post.imageUrl,
                     active: widget.active,
                     paused: _paused,
+                    forceSilent: post.videoMuted || post.hasSoundtrack,
                     onLoop: () => widget.onEvent?.call('video_loop'),
                     onComplete: () => widget.onEvent?.call('video_complete'),
                   )
@@ -415,7 +417,44 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
                   ],
                 ),
               ),
-              if (_isAudio) ...[
+              if (post.hasSoundtrack) ...[
+                const SizedBox(height: 8),
+                SoundtrackCredit(post: post, light: true),
+                FeedSoundtrackPlayer(
+                  url: post.soundtrackAudioUrl!,
+                  active: widget.active && !_paused,
+                  startSeconds: post.soundtrackPlayStartSeconds,
+                  endSeconds: post.soundtrackPlayEndSeconds,
+                ),
+              ],
+              if (post.tags.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    const Text(
+                      'with',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                    for (final tag in post.tags)
+                      GestureDetector(
+                        onTap: () => Navigator.of(context).pushNamed(
+                          AppRoutes.proProfile,
+                          arguments: tag.userId,
+                        ),
+                        child: Text(
+                          tag.label,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (_isAudio && !post.hasSoundtrack) ...[
                 const SizedBox(height: 8),
                 const Row(
                   mainAxisSize: MainAxisSize.min,

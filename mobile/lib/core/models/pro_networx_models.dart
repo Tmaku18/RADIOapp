@@ -334,6 +334,15 @@ class ProFeedPost {
   int commentCount;
   bool likedByMe;
   bool bookmarkedByMe;
+  final String? soundtrackSongId;
+  final String? soundtrackArtistId;
+  final String? soundtrackTitle;
+  final String? soundtrackArtistName;
+  final String? soundtrackAudioUrl;
+  final double soundtrackPlayStartSeconds;
+  final double soundtrackPlayEndSeconds;
+  final bool videoMuted;
+  final List<ProFeedPostTag> tags;
 
   ProFeedPost({
     required this.id,
@@ -351,6 +360,15 @@ class ProFeedPost {
     required this.commentCount,
     required this.likedByMe,
     this.bookmarkedByMe = false,
+    this.soundtrackSongId,
+    this.soundtrackArtistId,
+    this.soundtrackTitle,
+    this.soundtrackArtistName,
+    this.soundtrackAudioUrl,
+    this.soundtrackPlayStartSeconds = 0,
+    this.soundtrackPlayEndSeconds = 0,
+    this.videoMuted = false,
+    this.tags = const [],
   });
 
   factory ProFeedPost.fromJson(Map<String, dynamic> json) {
@@ -374,7 +392,55 @@ class ProFeedPost {
           : int.tryParse((json['commentCount'] ?? '0').toString()) ?? 0,
       likedByMe: json['likedByMe'] == true,
       bookmarkedByMe: json['bookmarkedByMe'] == true,
+      soundtrackSongId: json['soundtrackSongId']?.toString(),
+      soundtrackArtistId: json['soundtrackArtistId']?.toString(),
+      soundtrackTitle: json['soundtrackTitle']?.toString(),
+      soundtrackArtistName: json['soundtrackArtistName']?.toString(),
+      soundtrackAudioUrl: json['soundtrackAudioUrl']?.toString(),
+      soundtrackPlayStartSeconds:
+          double.tryParse('${json['soundtrackPlayStartSeconds'] ?? 0}') ?? 0,
+      soundtrackPlayEndSeconds:
+          double.tryParse('${json['soundtrackPlayEndSeconds'] ?? 0}') ?? 0,
+      videoMuted: json['videoMuted'] == true,
+      tags: (json['tags'] is List)
+          ? (json['tags'] as List)
+              .whereType<Map>()
+              .map((row) => ProFeedPostTag.fromJson(Map<String, dynamic>.from(row)))
+              .toList()
+          : const [],
     );
+  }
+
+  bool get hasSoundtrack =>
+      (soundtrackAudioUrl ?? '').isNotEmpty &&
+      (soundtrackTitle ?? '').isNotEmpty;
+}
+
+class ProFeedPostTag {
+  final String userId;
+  final String? displayName;
+  final String? username;
+
+  const ProFeedPostTag({
+    required this.userId,
+    this.displayName,
+    this.username,
+  });
+
+  factory ProFeedPostTag.fromJson(Map<String, dynamic> json) {
+    return ProFeedPostTag(
+      userId: (json['userId'] ?? '').toString(),
+      displayName: json['displayName']?.toString(),
+      username: json['username']?.toString(),
+    );
+  }
+
+  String get label {
+    final name = (displayName ?? '').trim();
+    if (name.isNotEmpty) return name;
+    final handle = (username ?? '').trim();
+    if (handle.isNotEmpty) return '@$handle';
+    return 'Someone';
   }
 }
 
@@ -621,5 +687,117 @@ class ProNetworkAccess {
       canMessage: canMessage,
     );
   }
+}
+
+class SoundtrackSongOption {
+  final String songId;
+  final String title;
+  final String? artistId;
+  final String artistName;
+  final double durationSeconds;
+  final String? discoverClipUrl;
+  final double discoverStartSeconds;
+  final double discoverEndSeconds;
+  final String? sampleUrl;
+  final double sampleStartSeconds;
+  final double sampleEndSeconds;
+  final String? audioUrl;
+
+  const SoundtrackSongOption({
+    required this.songId,
+    required this.title,
+    required this.artistId,
+    required this.artistName,
+    required this.durationSeconds,
+    required this.discoverClipUrl,
+    required this.discoverStartSeconds,
+    required this.discoverEndSeconds,
+    required this.sampleUrl,
+    required this.sampleStartSeconds,
+    required this.sampleEndSeconds,
+    required this.audioUrl,
+  });
+
+  factory SoundtrackSongOption.fromJson(Map<String, dynamic> json) {
+    double n(Object? value) => double.tryParse('${value ?? 0}') ?? 0;
+    return SoundtrackSongOption(
+      songId: (json['songId'] ?? '').toString(),
+      title: (json['title'] ?? 'Untitled').toString(),
+      artistId: json['artistId']?.toString(),
+      artistName: (json['artistName'] ?? 'Artist').toString(),
+      durationSeconds: n(json['durationSeconds']),
+      discoverClipUrl: json['discoverClipUrl']?.toString(),
+      discoverStartSeconds: n(json['discoverStartSeconds']),
+      discoverEndSeconds: n(json['discoverEndSeconds']),
+      sampleUrl: json['sampleUrl']?.toString(),
+      sampleStartSeconds: n(json['sampleStartSeconds']),
+      sampleEndSeconds: n(json['sampleEndSeconds']),
+      audioUrl: json['audioUrl']?.toString(),
+    );
+  }
+
+  bool get hasDiscoverClip => (discoverClipUrl ?? '').isNotEmpty;
+  bool get hasSample => (sampleUrl ?? '').isNotEmpty;
+}
+
+class TaggableUser {
+  final String userId;
+  final String? displayName;
+  final String? username;
+  final String? avatarUrl;
+
+  const TaggableUser({
+    required this.userId,
+    this.displayName,
+    this.username,
+    this.avatarUrl,
+  });
+
+  factory TaggableUser.fromJson(Map<String, dynamic> json) {
+    return TaggableUser(
+      userId: (json['userId'] ?? '').toString(),
+      displayName: json['displayName']?.toString(),
+      username: json['username']?.toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
+    );
+  }
+
+  String get label {
+    final name = (displayName ?? '').trim();
+    if (name.isNotEmpty) return name;
+    final handle = (username ?? '').trim();
+    if (handle.isNotEmpty) return '@$handle';
+    return 'User';
+  }
+}
+
+/// Optional soundtrack, mute, and people tags sent with a new feed post.
+class FeedPublishExtras {
+  final String? soundtrackSongId;
+  final String? soundtrackSource;
+  final double? soundtrackStartSeconds;
+  final double? soundtrackEndSeconds;
+  final bool videoMuted;
+  final List<String> taggedUserIds;
+
+  const FeedPublishExtras({
+    this.soundtrackSongId,
+    this.soundtrackSource,
+    this.soundtrackStartSeconds,
+    this.soundtrackEndSeconds,
+    this.videoMuted = false,
+    this.taggedUserIds = const [],
+  });
+
+  Map<String, String> get fields => {
+        if ((soundtrackSongId ?? '').isNotEmpty) 'soundtrackSongId': soundtrackSongId!,
+        if ((soundtrackSource ?? '').isNotEmpty) 'soundtrackSource': soundtrackSource!,
+        if (soundtrackStartSeconds != null)
+          'soundtrackStartSeconds': soundtrackStartSeconds!.toString(),
+        if (soundtrackEndSeconds != null)
+          'soundtrackEndSeconds': soundtrackEndSeconds!.toString(),
+        if (videoMuted) 'videoMuted': '1',
+        if (taggedUserIds.isNotEmpty) 'taggedUserIds': taggedUserIds.join(','),
+      };
 }
 

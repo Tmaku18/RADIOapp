@@ -19,6 +19,8 @@ import {
   stationIdsForGenres,
 } from '../radio/station.constants';
 import { FeedRankingService } from './feed-ranking.service';
+import { ProRadioSubscriptionService } from '../pro-radio-subscription/pro-radio-subscription.service';
+import { clampFullSongWindow } from './soundtrack-window';
 import { UsersService } from '../users/users.service';
 import { isActionFlood } from '../common/vote-integrity';
 import { PushNotificationService } from '../push-notifications/push-notification.service';
@@ -90,6 +92,31 @@ export interface DiscoverFeedPost {
   commentCount: number;
   likedByMe: boolean;
   bookmarkedByMe: boolean;
+  soundtrackSongId?: string | null;
+  soundtrackArtistId?: string | null;
+  soundtrackTitle?: string | null;
+  soundtrackArtistName?: string | null;
+  soundtrackAudioUrl?: string | null;
+  soundtrackPlayStartSeconds?: number | null;
+  soundtrackPlayEndSeconds?: number | null;
+  videoMuted?: boolean;
+  tags?: FeedPostTag[];
+}
+
+export interface FeedPostTag {
+  userId: string;
+  displayName: string | null;
+  username: string | null;
+}
+
+export interface SoundtrackAttachment {
+  songId: string;
+  artistId: string | null;
+  title: string;
+  artistName: string;
+  audioUrl: string;
+  playStartSeconds: number;
+  playEndSeconds: number;
 }
 
 export interface DiscoverFeedComment {
@@ -149,6 +176,7 @@ type MapRoleFilter = 'artist' | 'service_provider' | 'all';
 export class DiscoveryService {
   private readonly logger = new Logger(DiscoveryService.name);
   private readonly feedRanking = new FeedRankingService();
+  private readonly proRadio = new ProRadioSubscriptionService();
 
   constructor(
     private readonly usersService: UsersService,
@@ -1453,7 +1481,7 @@ export class DiscoveryService {
       ),
     );
 
-    return rows.map((r) => {
+    const mapped = rows.map((r) => {
       const u = r.users;
       const imageUrl = r.image_url as string;
       const audioUrl = (r.audio_url as string | null) ?? null;
@@ -1475,6 +1503,7 @@ export class DiscoveryService {
         bookmarkedByMe: viewerBookmarkedSet.has(r.id),
       };
     });
+    return this.attachPostExtras(mapped);
   }
 
   /**
@@ -2387,6 +2416,275 @@ export class DiscoveryService {
   }
 
   /**
+   * Songs the viewer has liked, with the windows a post can attach.
+   * The full file is included only when Pro Radio (or beta) allows it.
+   */
+  async listSoundtrackOptions(userId: string): Promise<{
+    canUseFullSong: boolean;
+    betaFree: boolean;
+    songs: Array<{
+      songId: string;
+      title: string;
+      artistId: string | null;
+      artistName: string;
+      durationSeconds: number;
+      discoverClipUrl: string | null;
+      discoverStartSeconds: number;
+      discoverEndSeconds: number;
+      sampleUrl: string | null;
+      sampleStartSeconds: number;
+      sampleEndSeconds: number;
+      audioUrl: string | null;
+    }>;
+  }> {
+    const access = await this.proRadio.getAccess(userId);
+    const supabase = getSupabaseClient();
+    const [discoverLikes, favorites] = await Promise.all([
+      supabase
+        .from('discover_song_likes')
+        .select('song_id')
+        .eq('user_id', userId)
+        .limit(200),
+      supabase
+        .from('song_favorites')
+        .select('song_id')
+        .eq('user_id', userId)
+        .limit(200),
+    ]);
+    const ids = [
+      ...new Set(
+        [
+          ...((discoverLikes.data ?? []) as Array<{ song_id: string }>),
+          ...((favorites.data ?? []) as Array<{ song_id: string }>),
+        ].map((row) => row.song_id),
+      ),
+    ];
+    if (!ids.length) {
+      return {
+        canUseFullSong: access.hasAccess,
+        betaFree: access.betaFree,
+        songs: [],
+      };
+    }
+    const { data, error } = await supabase
+      .from('songs')
+      .select(
+        `
+        id, title, artist_id, artist_name, duration_seconds,
+        discover_clip_url, discover_clip_start_seconds, discover_clip_end_seconds,
+        sample_url, sample_start_seconds, sample_end_seconds, audio_url
+      `,
+      )
+      .in('id', ids);
+    if (error) throw new Error(`Failed to load liked songs: ${error.message}`);
+    const songs = ((data ?? []) as any[]).map((song) => {
+      const discoverStart = Number(song.discover_clip_start_seconds ?? 0) || 0;
+      const discoverEndRaw = Number(song.discover_clip_end_seconds ?? 0) || 0;
+      const sampleStart = Number(song.sample_start_seconds ?? 0) || 0;
+      const sampleEndRaw = Number(song.sample_end_seconds ?? 0) || 0;
+      return {
+        songId: song.id as string,
+        title: (song.title as string) || 'Untitled',
+        artistId: (song.artist_id as string | null) ?? null,
+        artistName: (song.artist_name as string) || 'Artist',
+        durationSeconds: Number(song.duration_seconds ?? 0) || 0,
+        discoverClipUrl: (song.discover_clip_url as string | null) ?? null,
+        discoverStartSeconds: discoverStart,
+        discoverEndSeconds:
+          discoverEndRaw > discoverStart ? discoverEndRaw : discoverStart + 15,
+        sampleUrl: (song.sample_url as string | null) ?? null,
+        sampleStartSeconds: sampleStart,
+        sampleEndSeconds:
+          sampleEndRaw > sampleStart ? sampleEndRaw : sampleStart + 30,
+        audioUrl: access.hasAccess
+          ? ((song.audio_url as string | null) ?? null)
+          : null,
+      };
+    });
+    songs.sort((a, b) => a.title.localeCompare(b.title));
+    return {
+      canUseFullSong: access.hasAccess,
+      betaFree: access.betaFree,
+      songs,
+    };
+  }
+
+  /**
+   * Turn a liked song into the short clip a post is allowed to play.
+   * Custom regions of the full file require Pro Radio.
+   */
+  async resolveSoundtrack(
+    userId: string,
+    input: {
+      songId: string;
+      source: 'discover' | 'sample' | 'full';
+      startSeconds?: number;
+      endSeconds?: number;
+    },
+  ): Promise<SoundtrackAttachment> {
+    const supabase = getSupabaseClient();
+    const [discoverLike, favorite] = await Promise.all([
+      supabase
+        .from('discover_song_likes')
+        .select('song_id')
+        .eq('user_id', userId)
+        .eq('song_id', input.songId)
+        .maybeSingle(),
+      supabase
+        .from('song_favorites')
+        .select('song_id')
+        .eq('user_id', userId)
+        .eq('song_id', input.songId)
+        .maybeSingle(),
+    ]);
+    if (!discoverLike.data && !favorite.data) {
+      throw new Error('You can only use songs you have liked.');
+    }
+    const { data: song, error } = await supabase
+      .from('songs')
+      .select(
+        `
+        id, title, artist_id, artist_name, duration_seconds, audio_url,
+        discover_clip_url, discover_clip_start_seconds, discover_clip_end_seconds,
+        sample_url, sample_start_seconds, sample_end_seconds
+      `,
+      )
+      .eq('id', input.songId)
+      .maybeSingle();
+    if (error || !song) throw new Error('That song is not available.');
+    const row = song as any;
+    const title = (row.title as string) || 'Untitled';
+    const artistName = (row.artist_name as string) || 'Artist';
+    const artistId = (row.artist_id as string | null) ?? null;
+
+    if (input.source === 'full') {
+      const access = await this.proRadio.getAccess(userId);
+      if (!access.hasAccess) {
+        throw new Error(
+          'Choosing any part of the full song is a Pro Radio feature.',
+        );
+      }
+      const window = clampFullSongWindow(
+        Number(input.startSeconds ?? 0),
+        Number(input.endSeconds ?? 0),
+        Number(row.duration_seconds ?? 0) || 0,
+      );
+      const audioUrl = (row.audio_url as string | null) ?? '';
+      if (!audioUrl) throw new Error('That song does not have a full audio file.');
+      return {
+        songId: row.id,
+        artistId,
+        title,
+        artistName,
+        audioUrl,
+        playStartSeconds: window.start,
+        playEndSeconds: window.end,
+      };
+    }
+
+    if (input.source === 'sample') {
+      const audioUrl = (row.sample_url as string | null) ?? '';
+      if (!audioUrl) throw new Error('That song does not have a sample yet.');
+      const start = Number(row.sample_start_seconds ?? 0) || 0;
+      const end = Number(row.sample_end_seconds ?? 0) || start + 30;
+      const length = Math.max(1, Math.min(60, end - start));
+      return {
+        songId: row.id,
+        artistId,
+        title,
+        artistName,
+        audioUrl,
+        playStartSeconds: 0,
+        playEndSeconds: length,
+      };
+    }
+
+    const audioUrl = (row.discover_clip_url as string | null) ?? '';
+    if (!audioUrl) throw new Error('That song does not have a Discover clip yet.');
+    const start = Number(row.discover_clip_start_seconds ?? 0) || 0;
+    const end = Number(row.discover_clip_end_seconds ?? 0) || start + 15;
+    const length = Math.max(1, Math.min(15, end - start));
+    return {
+      songId: row.id,
+      artistId,
+      title,
+      artistName,
+      audioUrl,
+      playStartSeconds: 0,
+      playEndSeconds: length,
+    };
+  }
+
+  async searchTaggableUsers(
+    query: string,
+    limit = 15,
+  ): Promise<
+    Array<{
+      userId: string;
+      displayName: string | null;
+      username: string | null;
+      avatarUrl: string | null;
+    }>
+  > {
+    const safe = query.replace(/[%_,]/g, '').trim().slice(0, 40);
+    if (safe.length < 1) return [];
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('users')
+      .select('id, display_name, username, avatar_url')
+      .or(`username.ilike.%${safe}%,display_name.ilike.%${safe}%`)
+      .limit(Math.min(limit, 20));
+    if (error) return [];
+    return ((data ?? []) as any[]).map((row) => ({
+      userId: row.id as string,
+      displayName: (row.display_name as string | null) ?? null,
+      username: (row.username as string | null) ?? null,
+      avatarUrl: (row.avatar_url as string | null) ?? null,
+    }));
+  }
+
+  async listTaggedPosts(params: {
+    userId: string;
+    viewerUserId?: string | null;
+    limit?: number;
+  }): Promise<{ items: DiscoverFeedPost[]; nextCursor: string | null }> {
+    const supabase = getSupabaseClient();
+    const limit = Math.min(params.limit ?? 24, 50);
+    const { data: tags, error } = await supabase
+      .from('discover_feed_post_tags')
+      .select('post_id, created_at')
+      .eq('tagged_user_id', params.userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !tags?.length) return { items: [], nextCursor: null };
+    const ids = (tags as Array<{ post_id: string }>).map((row) => row.post_id);
+    const { data: rows, error: postError } = await supabase
+      .from('discover_feed_posts')
+      .select(
+        `
+        id,
+        author_user_id,
+        image_url,
+        audio_url,
+        caption,
+        created_at,
+        users!author_user_id(display_name, username, avatar_url, headline)
+      `,
+      )
+      .in('id', ids);
+    if (postError || !rows?.length) return { items: [], nextCursor: null };
+    const order = new Map(ids.map((id, index) => [id, index]));
+    const sorted = [...rows].sort(
+      (a: any, b: any) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+    );
+    const items = await this.hydrateFeedPosts(
+      sorted,
+      params.viewerUserId ?? null,
+    );
+    return { items, nextCursor: null };
+  }
+
+  /**
    * Create a discover feed post (catalyst only). Caller must ensure user is service_provider.
    */
   async createFeedPost(params: {
@@ -2395,16 +2693,36 @@ export class DiscoveryService {
     audioUrl?: string | null;
     mediaType: 'image' | 'video' | 'audio';
     caption?: string | null;
+    soundtrack?: SoundtrackAttachment | null;
+    videoMuted?: boolean;
+    taggedUserIds?: string[];
   }): Promise<DiscoverFeedPost> {
     const supabase = getSupabaseClient();
+    const soundtrack = params.soundtrack ?? null;
+    const videoMuted =
+      params.mediaType === 'video' &&
+      (params.videoMuted === true || soundtrack != null);
+    const insert: Record<string, unknown> = {
+      author_user_id: params.authorUserId,
+      image_url: params.imageUrl,
+      audio_url: params.audioUrl ?? null,
+      caption: params.caption ?? null,
+    };
+    if (soundtrack) {
+      insert.soundtrack_song_id = soundtrack.songId;
+      insert.soundtrack_artist_id = soundtrack.artistId;
+      insert.soundtrack_title = soundtrack.title;
+      insert.soundtrack_artist_name = soundtrack.artistName;
+      insert.soundtrack_audio_url = soundtrack.audioUrl;
+      insert.soundtrack_play_start_seconds = soundtrack.playStartSeconds;
+      insert.soundtrack_play_end_seconds = soundtrack.playEndSeconds;
+    }
+    if (videoMuted || soundtrack) {
+      insert.video_muted = videoMuted;
+    }
     const { data: row, error } = await supabase
       .from('discover_feed_posts')
-      .insert({
-        author_user_id: params.authorUserId,
-        image_url: params.imageUrl,
-        audio_url: params.audioUrl ?? null,
-        caption: params.caption ?? null,
-      })
+      .insert(insert)
       .select(
         `
         id,
@@ -2421,6 +2739,7 @@ export class DiscoveryService {
     if (error) throw new Error(`Failed to create feed post: ${error.message}`);
     const r = row as any;
     const u = r.users;
+    const tags = await this.insertPostTags(r.id, params.taggedUserIds ?? []);
     return {
       id: r.id,
       authorUserId: r.author_user_id,
@@ -2437,7 +2756,110 @@ export class DiscoveryService {
       commentCount: 0,
       likedByMe: false,
       bookmarkedByMe: false,
+      soundtrackSongId: soundtrack?.songId ?? null,
+      soundtrackArtistId: soundtrack?.artistId ?? null,
+      soundtrackTitle: soundtrack?.title ?? null,
+      soundtrackArtistName: soundtrack?.artistName ?? null,
+      soundtrackAudioUrl: soundtrack?.audioUrl ?? null,
+      soundtrackPlayStartSeconds: soundtrack?.playStartSeconds ?? null,
+      soundtrackPlayEndSeconds: soundtrack?.playEndSeconds ?? null,
+      videoMuted,
+      tags,
     };
+  }
+
+  private async insertPostTags(
+    postId: string,
+    userIds: string[],
+  ): Promise<FeedPostTag[]> {
+    const unique = [...new Set(userIds)].slice(0, 20);
+    if (!unique.length) return [];
+    const supabase = getSupabaseClient();
+    const { data: people } = await supabase
+      .from('users')
+      .select('id, display_name, username')
+      .in('id', unique);
+    const rows = ((people ?? []) as any[]).map((person) => ({
+      post_id: postId,
+      tagged_user_id: person.id as string,
+    }));
+    if (!rows.length) return [];
+    const { error } = await supabase.from('discover_feed_post_tags').insert(rows);
+    if (error) {
+      this.logger.warn(`Feed tags were not saved: ${error.message}`);
+      return [];
+    }
+    return ((people ?? []) as any[]).map((person) => ({
+      userId: person.id as string,
+      displayName: (person.display_name as string | null) ?? null,
+      username: (person.username as string | null) ?? null,
+    }));
+  }
+
+  /** Soundtrack credit and tags. Missing columns (pre-migration) leave posts unchanged. */
+  private async attachPostExtras(
+    posts: DiscoverFeedPost[],
+  ): Promise<DiscoverFeedPost[]> {
+    if (!posts.length) return posts;
+    const supabase = getSupabaseClient();
+    const ids = posts.map((post) => post.id);
+    const [meta, tags] = await Promise.all([
+      supabase
+        .from('discover_feed_posts')
+        .select(
+          `
+          id, soundtrack_song_id, soundtrack_artist_id, soundtrack_title,
+          soundtrack_artist_name, soundtrack_audio_url,
+          soundtrack_play_start_seconds, soundtrack_play_end_seconds, video_muted
+        `,
+        )
+        .in('id', ids),
+      supabase
+        .from('discover_feed_post_tags')
+        .select(
+          'post_id, tagged_user_id, users!tagged_user_id(display_name, username)',
+        )
+        .in('post_id', ids),
+    ]);
+    if (meta.error) return posts;
+    const byId = new Map<string, any>(
+      ((meta.data ?? []) as any[]).map((row) => [row.id as string, row]),
+    );
+    const tagsByPost = new Map<string, FeedPostTag[]>();
+    if (!tags.error) {
+      for (const row of (tags.data ?? []) as any[]) {
+        const list = tagsByPost.get(row.post_id) ?? [];
+        const person = row.users;
+        list.push({
+          userId: row.tagged_user_id as string,
+          displayName: person?.display_name ?? null,
+          username: person?.username ?? null,
+        });
+        tagsByPost.set(row.post_id, list);
+      }
+    }
+    return posts.map((post) => {
+      const row = byId.get(post.id);
+      if (!row) return post;
+      return {
+        ...post,
+        soundtrackSongId: row.soundtrack_song_id ?? null,
+        soundtrackArtistId: row.soundtrack_artist_id ?? null,
+        soundtrackTitle: row.soundtrack_title ?? null,
+        soundtrackArtistName: row.soundtrack_artist_name ?? null,
+        soundtrackAudioUrl: row.soundtrack_audio_url ?? null,
+        soundtrackPlayStartSeconds:
+          row.soundtrack_play_start_seconds != null
+            ? Number(row.soundtrack_play_start_seconds)
+            : null,
+        soundtrackPlayEndSeconds:
+          row.soundtrack_play_end_seconds != null
+            ? Number(row.soundtrack_play_end_seconds)
+            : null,
+        videoMuted: row.video_muted === true,
+        tags: tagsByPost.get(post.id) ?? [],
+      };
+    });
   }
 
   // ---------------------------------------------------------------------------

@@ -113,6 +113,8 @@ export default function ProNetworxProfilePage() {
   const [loadError, setLoadError] = useState(false);
   const [services, setServices] = useState<ProServiceListing[]>([]);
   const [portfolioPosts, setPortfolioPosts] = useState<DiscoverFeedPost[]>([]);
+  const [taggedPosts, setTaggedPosts] = useState<DiscoverFeedPost[]>([]);
+  const [portfolioTab, setPortfolioTab] = useState<'posts' | 'tagged'>('posts');
   const [following, setFollowing] = useState<boolean | null>(null);
   const [followBusy, setFollowBusy] = useState(false);
   const [blockStatus, setBlockStatus] = useState<{
@@ -154,10 +156,15 @@ export default function ProNetworxProfilePage() {
 
   const loadPortfolioPosts = useCallback(async () => {
     try {
-      const res = await discoveryApi.listUserPosts(id, { limit: 24 });
-      setPortfolioPosts(res.data.items);
+      const [posts, tagged] = await Promise.all([
+        discoveryApi.listUserPosts(id, { limit: 24 }),
+        discoveryApi.listTaggedPosts(id, { limit: 24 }),
+      ]);
+      setPortfolioPosts(posts.data.items);
+      setTaggedPosts(tagged.data.items);
     } catch {
       setPortfolioPosts([]);
+      setTaggedPosts([]);
     }
   }, [id]);
 
@@ -604,22 +611,39 @@ export default function ProNetworxProfilePage() {
               {/* Instagram-style portfolio grid (Pro-Networx feed posts) */}
               <Card className="glass-panel border border-border">
                 <CardContent className="pt-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold text-foreground">Portfolio</h2>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPortfolioTab('posts')}
+                        className={`text-sm font-semibold ${portfolioTab === 'posts' ? 'text-foreground' : 'text-muted-foreground'}`}
+                      >
+                        Posts
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPortfolioTab('tagged')}
+                        className={`text-sm font-semibold ${portfolioTab === 'tagged' ? 'text-foreground' : 'text-muted-foreground'}`}
+                      >
+                        Tagged
+                      </button>
+                    </div>
                     <span className="text-xs text-muted-foreground">
-                      {portfolioPosts.length} posts
+                      {(portfolioTab === 'posts' ? portfolioPosts : taggedPosts).length} posts
                     </span>
                   </div>
-                  {portfolioPosts.length === 0 ? (
+                  {(portfolioTab === 'posts' ? portfolioPosts : taggedPosts).length === 0 ? (
                     <p className="text-muted-foreground text-sm">
-                      No posts yet. Posts on Pro-Networx show up here as a portfolio.
+                      {portfolioTab === 'posts'
+                        ? 'No posts yet. Posts on Pro-Networx show up here as a portfolio.'
+                        : 'No posts tag this profile yet.'}
                     </p>
                   ) : (
                     <div className="grid grid-cols-3 gap-1 sm:gap-2">
-                      {portfolioPosts.map((post) => (
+                      {(portfolioTab === 'posts' ? portfolioPosts : taggedPosts).map((post) => (
                         <Link
                           key={post.id}
-                          href={`/pro-networx/explore/${post.id}?author=${id}`}
+                          href={`/pro-networx/explore/${post.id}?author=${post.authorUserId}`}
                           className="relative aspect-square overflow-hidden rounded-md bg-muted group"
                         >
                           {post.mediaType === 'video' ? (

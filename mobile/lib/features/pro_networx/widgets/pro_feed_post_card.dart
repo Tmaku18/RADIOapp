@@ -15,6 +15,7 @@ import 'feed_post_likes_sheet.dart';
 import 'feed_post_video.dart';
 import 'pro_network_paywall_sheet.dart';
 import 'share_post_sheet.dart';
+import 'soundtrack_credit.dart';
 import '../../../widgets/safety/report_block_sheet.dart';
 
 class ProFeedPostCard extends StatefulWidget {
@@ -46,6 +47,7 @@ class _ProFeedPostCardState extends State<ProFeedPostCard> {
   bool _loadingComments = false;
   final TextEditingController _commentController = TextEditingController();
   bool _busy = false;
+  bool _playSoundtrack = false;
   String? _myUserId;
   bool _isAdmin = false;
 
@@ -455,6 +457,59 @@ class _ProFeedPostCardState extends State<ProFeedPostCard> {
                     ),
                   ],
                 ),
+                if (post.hasSoundtrack) ...[
+                  const SizedBox(height: 8),
+                  SoundtrackCredit(post: post),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          _playSoundtrack
+                              ? Icons.pause_circle_filled
+                              : Icons.play_circle_fill,
+                        ),
+                        onPressed: () => setState(
+                          () => _playSoundtrack = !_playSoundtrack,
+                        ),
+                      ),
+                      const Expanded(child: Text('Play this audio')),
+                    ],
+                  ),
+                  FeedSoundtrackPlayer(
+                    url: post.soundtrackAudioUrl!,
+                    active: _playSoundtrack,
+                    obeyReelMute: false,
+                    startSeconds: post.soundtrackPlayStartSeconds,
+                    endSeconds: post.soundtrackPlayEndSeconds,
+                  ),
+                ],
+                if (post.tags.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(
+                        'with',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      for (final tag in post.tags)
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).pushNamed(
+                            AppRoutes.proProfile,
+                            arguments: tag.userId,
+                          ),
+                          child: Text(
+                            tag.label,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
                 if ((post.caption ?? '').isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(post.caption!, style: theme.textTheme.bodyMedium),

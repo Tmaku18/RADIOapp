@@ -33,6 +33,8 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
   bool _following = false;
   bool _followLoading = false;
   List<ProFeedPost> _posts = const [];
+  List<ProFeedPost> _tagged = const [];
+  int _portfolioTab = 0;
   List<ProServiceListing> _services = const [];
 
   bool get _isOwnProfile => _myUserId != null && _myUserId == widget.userId;
@@ -65,12 +67,17 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
         _service.listServicesForUser(widget.userId).catchError(
               (_) => <ProServiceListing>[],
             ),
+        _service.listTaggedPosts(widget.userId).catchError(
+              (_) => (items: <ProFeedPost>[], nextCursor: null),
+            ),
       ]);
       if (!mounted) return;
       setState(() {
         _posts = (results[0] as ({List<ProFeedPost> items, String? nextCursor}))
             .items;
         _services = results[1] as List<ProServiceListing>;
+        _tagged = (results[2] as ({List<ProFeedPost> items, String? nextCursor}))
+            .items;
       });
       if (!_isOwnProfile) {
         final following = await _users
@@ -485,11 +492,23 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
             ),
 
           const SizedBox(height: 18),
-          Text('Portfolio', style: Theme.of(context).textTheme.titleMedium),
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Posts'), icon: Icon(Icons.grid_on)),
+              ButtonSegment(value: 1, label: Text('Tagged'), icon: Icon(Icons.person_pin_outlined)),
+            ],
+            selected: {_portfolioTab},
+            onSelectionChanged: (value) =>
+                setState(() => _portfolioTab = value.first),
+          ),
           const SizedBox(height: 10),
-          if (_posts.isEmpty)
-            Text('No posts yet.',
-                style: TextStyle(color: surfaces.textSecondary))
+          if ((_portfolioTab == 0 ? _posts : _tagged).isEmpty)
+            Text(
+              _portfolioTab == 0
+                  ? 'No posts yet.'
+                  : 'No posts tag this profile yet.',
+              style: TextStyle(color: surfaces.textSecondary),
+            )
           else
             GridView.builder(
               shrinkWrap: true,
@@ -500,9 +519,9 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
                 crossAxisSpacing: 4,
                 childAspectRatio: 1,
               ),
-              itemCount: _posts.length,
+              itemCount: (_portfolioTab == 0 ? _posts : _tagged).length,
               itemBuilder: (context, i) {
-                final post = _posts[i];
+                final post = (_portfolioTab == 0 ? _posts : _tagged)[i];
                 final url = post.imageUrl;
                 final isVideo = post.mediaType == 'video' ||
                     url.toLowerCase().contains('.mov') ||
@@ -514,7 +533,7 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
                     AppRoutes.proNetworxExploreDetail,
                     arguments: {
                       'postId': post.id,
-                      'authorUserId': widget.userId,
+                      'authorUserId': post.authorUserId,
                     },
                   ),
                   child: Container(

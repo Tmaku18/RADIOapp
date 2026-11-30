@@ -76,6 +76,7 @@ class ReelVideo extends StatefulWidget {
     required this.paused,
     this.onLoop,
     this.onComplete,
+    this.forceSilent = false,
   });
 
   final String url;
@@ -83,6 +84,9 @@ class ReelVideo extends StatefulWidget {
 
   /// The viewer tapped to pause this clip.
   final bool paused;
+
+  /// Original video sound stays off so a platform song can play instead.
+  final bool forceSilent;
   final VoidCallback? onLoop;
   final VoidCallback? onComplete;
 
@@ -128,7 +132,8 @@ class _ReelVideoState extends State<ReelVideo> {
       return;
     }
     if (oldWidget.active != widget.active ||
-        oldWidget.paused != widget.paused) {
+        oldWidget.paused != widget.paused ||
+        oldWidget.forceSilent != widget.forceSilent) {
       unawaited(_sync());
     }
   }
@@ -203,7 +208,9 @@ class _ReelVideoState extends State<ReelVideo> {
       await c.initialize();
       await c.setLooping(true);
       c.addListener(_onPlayback);
-      await c.setVolume(ReelSound.muted.value ? 0 : 1);
+      await c.setVolume(
+        widget.forceSilent || ReelSound.muted.value ? 0 : 1,
+      );
       if (!mounted || generation != _generation) return;
       setState(() => _ready = true);
       await _sync();
@@ -217,7 +224,7 @@ class _ReelVideoState extends State<ReelVideo> {
     final c = _controller;
     if (c == null || !_ready || !mounted) return;
     final takeover = AudioPlayerService.handler.radioTakeover.value;
-    final muted = ReelSound.muted.value;
+    final muted = widget.forceSilent || ReelSound.muted.value;
     final wantPlay = widget.active && !widget.paused && _tabVisible;
     try {
       await c.setVolume(muted ? 0 : 1);
@@ -231,7 +238,7 @@ class _ReelVideoState extends State<ReelVideo> {
       // The controller can be disposed mid-swipe. The next sync recovers.
     }
     if (AudioPlayerService.handler.radioTakeover.value != takeover) return;
-    _syncRadio(audible: wantPlay && !muted);
+    _syncRadio(audible: wantPlay && !muted && !widget.forceSilent);
   }
 
   /// Live radio steps aside only while this clip is audible.

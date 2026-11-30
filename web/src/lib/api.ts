@@ -1275,6 +1275,11 @@ export const discoveryApi = {
       `/discovery/feed/users/${userId}/posts`,
       { params },
     ),
+  listTaggedPosts: (userId: string, params?: { limit?: number }) =>
+    api.get<{ items: DiscoverFeedPost[]; nextCursor: string | null }>(
+      `/discovery/feed/users/${userId}/tagged`,
+      { params },
+    ),
   createFeedPost: (file: File, caption?: string, cover?: File | null) => {
     const form = new FormData();
     form.append('file', file);
@@ -1444,6 +1449,19 @@ export interface DiscoverFeedPost {
   commentCount: number;
   likedByMe: boolean;
   bookmarkedByMe: boolean;
+  soundtrackSongId?: string | null;
+  soundtrackArtistId?: string | null;
+  soundtrackTitle?: string | null;
+  soundtrackArtistName?: string | null;
+  soundtrackAudioUrl?: string | null;
+  soundtrackPlayStartSeconds?: number | null;
+  soundtrackPlayEndSeconds?: number | null;
+  videoMuted?: boolean;
+  tags?: Array<{
+    userId: string;
+    displayName: string | null;
+    username: string | null;
+  }>;
 }
 
 export interface DiscoverFeedComment {

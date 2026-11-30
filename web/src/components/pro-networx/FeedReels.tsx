@@ -36,6 +36,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { usePlaybackOptional } from '@/components/playback/PlaybackProvider';
 import { ModalPortal } from '@/components/ui/modal-portal';
 import { UserSafetyMenu } from '@/components/safety/UserSafetyMenu';
+import { SoundtrackCredit } from '@/components/pro-networx/SoundtrackCredit';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -412,6 +413,7 @@ function Reel({
   const { profile } = useAuth();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const soundtrackRef = useRef<HTMLAudioElement | null>(null);
   const lastTap = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMediaTime = useRef(0);
@@ -431,6 +433,9 @@ function Reel({
   };
 
   const isVideo = post.mediaType === 'video';
+  const soundtrackUrl = post.soundtrackAudioUrl ?? '';
+  const hasSoundtrack = soundtrackUrl.length > 0 && Boolean(post.soundtrackTitle);
+  const silenceVideo = isVideo && (post.videoMuted === true || hasSoundtrack);
   const isAudio = post.mediaType === 'audio' && !!post.audioUrl;
   const isOwnPost = profile?.id === post.authorUserId;
   const canDelete = isOwnPost || profile?.role === 'admin';
@@ -462,7 +467,7 @@ function Reel({
   useEffect(() => {
     const video = videoRef.current;
     if (!isVideo || !video) return;
-    video.muted = muted;
+    video.muted = silenceVideo || muted;
     if (active && !userPaused) {
       const attempt = video.play();
       if (attempt) {
@@ -477,7 +482,31 @@ function Reel({
       video.pause();
       if (!active) video.currentTime = 0;
     }
-  }, [active, muted, userPaused, isVideo, near, onMutedChange]);
+  }, [active, muted, userPaused, isVideo, near, onMutedChange, silenceVideo]);
+
+  useEffect(() => {
+    const audio = soundtrackRef.current;
+    if (!hasSoundtrack || !audio) return;
+    const start = post.soundtrackPlayStartSeconds ?? 0;
+    const end = post.soundtrackPlayEndSeconds ?? 0;
+    if (active && !muted && !userPaused) {
+      if (audio.currentTime < start || (end > start && audio.currentTime >= end)) {
+        audio.currentTime = start;
+      }
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+      if (!active) audio.currentTime = start;
+    }
+  }, [
+    active,
+    muted,
+    userPaused,
+    hasSoundtrack,
+    near,
+    post.soundtrackPlayStartSeconds,
+    post.soundtrackPlayEndSeconds,
+  ]);
 
   // Audio posts play once the viewer has chosen to hear sound.
   useEffect(() => {
@@ -691,6 +720,21 @@ function Reel({
             />
           </>
         )}
+        {hasSoundtrack && near && (
+          <audio
+            ref={soundtrackRef}
+            src={soundtrackUrl}
+            preload="none"
+            onTimeUpdate={(event) => {
+              const audio = event.currentTarget;
+              const start = post.soundtrackPlayStartSeconds ?? 0;
+              const end = post.soundtrackPlayEndSeconds ?? 0;
+              if (end > start && audio.currentTime >= end) {
+                audio.currentTime = start;
+              }
+            }}
+          />
+        )}
         {isAudio && near && (
           <audio
             ref={audioRef}
@@ -758,6 +802,22 @@ function Reel({
               )}
             </span>
           </Link>
+          {hasSoundtrack && <SoundtrackCredit post={post} light />}
+          {post.tags && post.tags.length > 0 && (
+            <p className="text-xs text-white/80">
+              with{' '}
+              {post.tags.map((tag, index) => (
+                <Link
+                  key={tag.userId}
+                  href={`/pro-networx/u/${tag.userId}`}
+                  className="font-semibold text-white"
+                >
+                  {tag.displayName || (tag.username ? `@${tag.username}` : 'Someone')}
+                  {index < post.tags!.length - 1 ? ', ' : ''}
+                </Link>
+              ))}
+            </p>
+          )}
           {post.caption && (
             <button
               type="button"

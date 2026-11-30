@@ -90,6 +90,8 @@ export default function ProfilePage() {
   const [followLoading, setFollowLoading] = useState(false);
   const [followMutatingId, setFollowMutatingId] = useState<string | null>(null);
   const [myPosts, setMyPosts] = useState<DiscoverFeedPost[]>([]);
+  const [taggedPosts, setTaggedPosts] = useState<DiscoverFeedPost[]>([]);
+  const [postsTab, setPostsTab] = useState<'posts' | 'tagged'>('posts');
   const [myPostsLoading, setMyPostsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -115,17 +117,26 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!profile?.id) {
       setMyPosts([]);
+      setTaggedPosts([]);
       return;
     }
     let cancelled = false;
     setMyPostsLoading(true);
-    discoveryApi
-      .listUserPosts(profile.id, { limit: 24 })
-      .then((res) => {
-        if (!cancelled) setMyPosts(res.data?.items ?? []);
+    Promise.all([
+      discoveryApi.listUserPosts(profile.id, { limit: 24 }),
+      discoveryApi.listTaggedPosts(profile.id, { limit: 24 }),
+    ])
+      .then(([posts, tagged]) => {
+        if (!cancelled) {
+          setMyPosts(posts.data?.items ?? []);
+          setTaggedPosts(tagged.data?.items ?? []);
+        }
       })
       .catch(() => {
-        if (!cancelled) setMyPosts([]);
+        if (!cancelled) {
+          setMyPosts([]);
+          setTaggedPosts([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setMyPostsLoading(false);
@@ -891,20 +902,39 @@ export default function ProfilePage() {
       <Card>
         <CardContent className="pt-6 space-y-4">
           <div>
-            <h3 className="text-lg font-semibold text-foreground mb-1">Your posts</h3>
+            <div className="mb-1 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setPostsTab('posts')}
+                className={`text-lg font-semibold ${postsTab === 'posts' ? 'text-foreground' : 'text-muted-foreground'}`}
+              >
+                Your posts
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostsTab('tagged')}
+                className={`text-lg font-semibold ${postsTab === 'tagged' ? 'text-foreground' : 'text-muted-foreground'}`}
+              >
+                Tagged
+              </button>
+            </div>
             <p className="text-sm text-muted-foreground">
-              Videos and photos you share on Feed show up here.
+              {postsTab === 'posts'
+                ? 'Videos and photos you share on Feed show up here.'
+                : 'Posts where someone tagged you.'}
             </p>
           </div>
           {myPostsLoading ? (
             <p className="text-sm text-muted-foreground">Loading posts…</p>
-          ) : myPosts.length === 0 ? (
+          ) : (postsTab === 'posts' ? myPosts : taggedPosts).length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No posts yet. Share a video from Discover or post on Feed.
+              {postsTab === 'posts'
+                ? 'No posts yet. Share a video from Discover or post on Feed.'
+                : 'No one has tagged you in a post yet.'}
             </p>
           ) : (
             <div className="grid grid-cols-3 gap-1 sm:gap-2">
-              {myPosts.map((post) => (
+              {(postsTab === 'posts' ? myPosts : taggedPosts).map((post) => (
                 <div
                   key={post.id}
                   className="relative aspect-square overflow-hidden rounded-md bg-muted group"
@@ -926,6 +956,7 @@ export default function ProfilePage() {
                       unoptimized={/^https?:\/\//i.test(post.imageUrl)}
                     />
                   )}
+                  {postsTab === 'posts' && (
                   <button
                     type="button"
                     className="absolute right-1 top-1 rounded bg-black/60 px-2 py-0.5 text-[10px] text-white opacity-0 transition group-hover:opacity-100"
@@ -942,6 +973,7 @@ export default function ProfilePage() {
                   >
                     Delete
                   </button>
+                  )}
                 </div>
               ))}
             </div>

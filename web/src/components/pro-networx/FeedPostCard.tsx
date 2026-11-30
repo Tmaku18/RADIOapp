@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { PostLikesDialog } from './PostLikesDialog';
 import { SharePostDialog } from './SharePostDialog';
+import { SoundtrackCredit } from './SoundtrackCredit';
 import { PaywallCard } from './PaywallCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePlaybackOptional } from '@/components/playback/PlaybackProvider';
@@ -423,6 +424,26 @@ export function FeedPostCard({
           </button>
         </div>
 
+        {post.soundtrackAudioUrl && post.soundtrackTitle && (
+          <div className="pt-1">
+            <SoundtrackCredit post={post} />
+          </div>
+        )}
+        {post.tags && post.tags.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            with{' '}
+            {post.tags.map((tag, index) => (
+              <Link
+                key={tag.userId}
+                href={`/pro-networx/u/${tag.userId}`}
+                className="font-semibold text-foreground hover:underline"
+              >
+                {tag.displayName || (tag.username ? `@${tag.username}` : 'Someone')}
+                {index < (post.tags?.length ?? 0) - 1 ? ', ' : ''}
+              </Link>
+            ))}
+          </p>
+        )}
         {post.caption && (
           <p className="text-sm text-foreground whitespace-pre-wrap">
             <Link

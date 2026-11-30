@@ -18,6 +18,7 @@ import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { DiscoveryService } from './discovery.service';
 import {
   CaptionDto,
+  FeedCreateFieldsDto,
   OptionalReasonDto,
   OptionalTextBodyDto,
   OptionalUploadSlotDto,
@@ -315,6 +316,37 @@ export class DiscoveryController {
   }
 
   /** Posts the viewer has saved (Saved screen). */
+  @Get('feed/soundtrack-options')
+  @UseGuards(RolesGuard)
+  @Roles('listener', 'artist', 'service_provider', 'admin')
+  async listSoundtrackOptions(@CurrentUser() user: FirebaseUser) {
+    const userId = await this.getUserId(user.uid);
+    return this.discovery.listSoundtrackOptions(userId);
+  }
+
+  @Get('feed/tag-search')
+  @UseGuards(RolesGuard)
+  @Roles('listener', 'artist', 'service_provider', 'admin')
+  async searchTaggableUsers(@Query('q') q?: string) {
+    return { items: await this.discovery.searchTaggableUsers(q ?? '') };
+  }
+
+  @Public()
+  @Get('feed/users/:userId/tagged')
+  async listTaggedPosts(
+    @CurrentUser() user: FirebaseUser | undefined,
+    @Param('userId') userId: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    const viewerUserId = user?.uid ? await this.tryUserId(user.uid) : undefined;
+    const limit = limitStr != null ? parseInt(limitStr, 10) : 24;
+    return this.discovery.listTaggedPosts({
+      userId,
+      viewerUserId,
+      limit: Number.isFinite(limit) ? limit : 24,
+    });
+  }
+
   @Get('feed/bookmarks')
   async listBookmarks(
     @CurrentUser() user: FirebaseUser,
@@ -627,7 +659,7 @@ export class DiscoveryController {
       file?: Express.Multer.File[];
       cover?: Express.Multer.File[];
     },
-    @Body() body: CaptionDto,
+    @Body() body: FeedCreateFieldsDto,
   ) {
     const file = files?.file?.[0];
     const cover = files?.cover?.[0];
@@ -678,12 +710,14 @@ export class DiscoveryController {
     const userId = await this.getUserId(user.uid);
     const uploadedUrl = await this.uploads.uploadFeedPostMedia(file, userId);
 
+    const extras = await this.feedExtras(userId, body, mediaType);
     if (mediaType !== 'audio') {
       return this.discovery.createFeedPost({
         authorUserId: userId,
         imageUrl: uploadedUrl,
         mediaType,
         caption: body?.caption?.trim() || null,
+        ...extras,
       });
     }
 
@@ -696,6 +730,7 @@ export class DiscoveryController {
       audioUrl: uploadedUrl,
       mediaType,
       caption: body?.caption?.trim() || null,
+      taggedUserIds: extras.taggedUserIds,
     });
   }
 
@@ -753,14 +788,7 @@ export class DiscoveryController {
   async createFeedPostFromUpload(
     @CurrentUser() user: FirebaseUser,
     @UploadedFiles() files: { cover?: Express.Multer.File[] },
-    @Body()
-    body: {
-      path?: string;
-      mediaType?: string;
-      caption?: string;
-      /** Parser hint only — never used to authorize anything. */
-      contentType?: string;
-    },
+    @Body() body: FeedCreateFieldsDto,
   ) {
     const path = (body?.path ?? '').trim();
     if (!path) {
@@ -801,6 +829,7 @@ export class DiscoveryController {
     }
 
     const caption = body?.caption?.trim() || null;
+    const extras = await this.feedExtras(userId, body, mediaType);
 
     if (mediaType === 'video') {
       return this.discovery.createFeedPost({
@@ -808,6 +837,7 @@ export class DiscoveryController {
         imageUrl: mediaUrl,
         mediaType,
         caption,
+        ...extras,
       });
     }
 
@@ -820,7 +850,54 @@ export class DiscoveryController {
       audioUrl: mediaUrl,
       mediaType,
       caption,
+      taggedUserIds: extras.taggedUserIds,
     });
+  }
+
+  private async feedExtras(
+    userId: string,
+    body: FeedCreateFieldsDto,
+    mediaType: string,
+  ) {
+    const taggedUserIds = (body.taggedUserIds ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          id,
+        ),
+      )
+      .slice(0, 20);
+    const mutedFlag = (body.videoMuted ?? '').trim().toLowerCase();
+    const videoMuted = mutedFlag === '1' || mutedFlag === 'true';
+    const songId = (body.soundtrackSongId ?? '').trim();
+    if (!songId || mediaType === 'audio') {
+      return { taggedUserIds, videoMuted, soundtrack: null as null };
+    }
+    const source = (body.soundtrackSource ?? 'discover').trim();
+    if (source !== 'discover' && source !== 'sample' && source !== 'full') {
+      throw new BadRequestException(
+        'soundtrackSource must be discover, sample, or full.',
+      );
+    }
+    try {
+      const soundtrack = await this.discovery.resolveSoundtrack(userId, {
+        songId,
+        source,
+        startSeconds: body.soundtrackStartSeconds,
+        endSeconds: body.soundtrackEndSeconds,
+      });
+      return {
+        taggedUserIds,
+        videoMuted: mediaType === 'video' ? true : videoMuted,
+        soundtrack,
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Could not use that song.';
+      if (message.includes('Pro Radio')) throw new ForbiddenException(message);
+      throw new BadRequestException(message);
+    }
   }
 
   private async getUserId(firebaseUid: string): Promise<string> {

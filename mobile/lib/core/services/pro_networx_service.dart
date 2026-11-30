@@ -236,6 +236,45 @@ class ProNetworxService {
     return _parseFeedResponse(res);
   }
 
+  Future<({List<ProFeedPost> items, String? nextCursor})> listTaggedPosts(
+    String userId, {
+    int limit = 24,
+  }) async {
+    final res = await _api.get('discovery/feed/users/$userId/tagged?limit=$limit');
+    return _parseFeedResponse(res);
+  }
+
+  Future<({bool canUseFullSong, bool betaFree, List<SoundtrackSongOption> songs})>
+      listSoundtrackOptions() async {
+    final res = await _api.get('discovery/feed/soundtrack-options');
+    if (res is! Map) {
+      return (canUseFullSong: false, betaFree: false, songs: <SoundtrackSongOption>[]);
+    }
+    final songs = (res['songs'] is List)
+        ? (res['songs'] as List)
+            .whereType<Map>()
+            .map((row) => SoundtrackSongOption.fromJson(Map<String, dynamic>.from(row)))
+            .toList()
+        : <SoundtrackSongOption>[];
+    return (
+      canUseFullSong: res['canUseFullSong'] == true,
+      betaFree: res['betaFree'] == true,
+      songs: songs,
+    );
+  }
+
+  Future<List<TaggableUser>> searchTaggableUsers(String query) async {
+    final res = await _api.get(
+      'discovery/feed/tag-search?q=${Uri.encodeQueryComponent(query)}',
+    );
+    final items = res is Map ? res['items'] : null;
+    if (items is! List) return const [];
+    return items
+        .whereType<Map>()
+        .map((row) => TaggableUser.fromJson(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
   Future<void> deleteFeedPost(String postId) async {
     await _api.delete('discovery/feed/posts/$postId');
   }
@@ -393,12 +432,16 @@ class ProNetworxService {
     String? caption,
     FeedMediaKind kind = FeedMediaKind.image,
     File? cover,
+    FeedPublishExtras? extras,
     void Function(int sent, int total)? onProgress,
   }) async {
     final mime = _inferMediaMime(file.path, kind: kind) ?? kind.defaultMime;
     final res = await _api.postMultipart(
       'discovery/feed',
-      {if (caption != null && caption.trim().isNotEmpty) 'caption': caption.trim()},
+      {
+        if (caption != null && caption.trim().isNotEmpty) 'caption': caption.trim(),
+        ...?extras?.fields,
+      },
       [
         await http.MultipartFile.fromPath(
           'file',
@@ -438,6 +481,7 @@ class ProNetworxService {
     String? caption,
     FeedMediaKind kind = FeedMediaKind.video,
     File? cover,
+    FeedPublishExtras? extras,
     void Function(int sent, int total)? onProgress,
   }) async {
     if (kind == FeedMediaKind.image) {
@@ -476,6 +520,7 @@ class ProNetworxService {
         'contentType': mime,
         if (caption != null && caption.trim().isNotEmpty)
           'caption': caption.trim(),
+        ...?extras?.fields,
       },
       [
         if (cover != null && coverMime != null)
