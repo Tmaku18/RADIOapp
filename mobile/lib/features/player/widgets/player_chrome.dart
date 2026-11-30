@@ -1,31 +1,6 @@
 part of '../player_screen.dart';
 
 /// A secondary control beside the play button — plain glyph, generous tap area.
-class _PlayerAction extends StatelessWidget {
-  const _PlayerAction({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.color,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onPressed;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      iconSize: 26,
-      color: color ?? DimensionTokens.textSecondary,
-      icon: Icon(icon),
-    );
-  }
-}
-
 /// Reactions, crowd temperature and add-to-playlist as one quiet strip.
 ///
 /// These were previously a bordered "Song temperature" card with its own
@@ -156,7 +131,6 @@ class _ReactionChip extends StatelessWidget {
     required this.count,
     required this.selected,
     required this.enabled,
-    this.compact = false,
     required this.onTap,
   });
 
@@ -164,7 +138,6 @@ class _ReactionChip extends StatelessWidget {
   final int count;
   final bool selected;
   final bool enabled;
-  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -183,19 +156,16 @@ class _ReactionChip extends StatelessWidget {
         customBorder: const StadiumBorder(),
         onTap: enabled ? onTap : null,
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 8 : 14,
-            vertical: compact ? 4 : 8,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(emoji, style: TextStyle(fontSize: compact ? 16 : 15)),
-              SizedBox(width: compact ? 4 : 6),
+              Text(emoji, style: const TextStyle(fontSize: 22)),
+              const SizedBox(width: 6),
               Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: compact ? 12 : 13,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: DimensionTokens.textPrimary,
                 ),
@@ -810,25 +780,26 @@ class _PlayerBody extends StatelessWidget {
                       style: DimensionTypography.cardTitle(fontSize: 18),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _ReactionChip(
-                    emoji: '🔥',
-                    count: fireVotes,
-                    selected: selectedReaction == 'fire',
-                    enabled: canVote && !isVoting,
-                    compact: true,
-                    onTap: () => onReact('fire'),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'The Room',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onEnterRoom,
+                    icon: const Icon(Icons.forum_outlined),
                   ),
-                  const SizedBox(width: 6),
-                  _ReactionChip(
-                    emoji: '💩',
-                    count: shitVotes,
-                    selected: selectedReaction == 'shit',
-                    enabled: canVote && !isVoting,
-                    compact: true,
-                    onTap: () => onReact('shit'),
+                  IconButton(
+                    tooltip: isFavorite
+                        ? 'Song alerts on'
+                        : 'Notify me when this song is about to play',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: favoriteBusy ? null : onToggleFavorite,
+                    icon: Icon(
+                      isFavorite
+                          ? Icons.notifications_active
+                          : Icons.notifications_none,
+                      color: isFavorite ? scheme.primary : null,
+                    ),
                   ),
-                  const SizedBox(width: 6),
                   _RatingChip(
                     rating: listenerRating,
                     onTap: onRate,
@@ -977,17 +948,17 @@ class _PlayerBody extends StatelessWidget {
                 },
               ),
               SizedBox(height: afterProgressGap),
-              // Transport comes first now, and it is one big centered play
-              // control flanked by the two most-used actions. It used to be
-              // seven targets — play, chat, two emoji vote buttons, favourite,
-              // playlist — jammed into a single row.
+              // Play sits between the two votes. Comments and the song alert
+              // sit on the title row, next to Rate.
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _PlayerAction(
-                    icon: Icons.forum_outlined,
-                    tooltip: 'The Room',
-                    onPressed: onEnterRoom,
+                  _ReactionChip(
+                    emoji: '💩',
+                    count: shitVotes,
+                    selected: selectedReaction == 'shit',
+                    enabled: canVote && !isVoting,
+                    onTap: () => onReact('shit'),
                   ),
                   SizedBox(width: isShortScreen ? 28 : 40),
                   Semantics(
@@ -1014,13 +985,12 @@ class _PlayerBody extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: isShortScreen ? 28 : 40),
-                  _PlayerAction(
-                    icon: isFavorite ? Icons.star : Icons.star_border,
-                    tooltip: isFavorite
-                        ? 'Remove from Favorites'
-                        : 'Add to Favorites',
-                    color: isFavorite ? scheme.primary : null,
-                    onPressed: favoriteBusy ? null : onToggleFavorite,
+                  _ReactionChip(
+                    emoji: '🔥',
+                    count: fireVotes,
+                    selected: selectedReaction == 'fire',
+                    enabled: canVote && !isVoting,
+                    onTap: () => onReact('fire'),
                   ),
                 ],
               ),

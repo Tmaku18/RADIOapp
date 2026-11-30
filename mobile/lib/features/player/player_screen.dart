@@ -818,8 +818,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         SnackBar(
           content: Text(
             next
-                ? '⭐ Added to Favorites. We’ll notify you when it plays.'
-                : 'Removed from Favorites.',
+                ? 'We’ll notify you when this song is about to play.'
+                : 'Song alerts turned off.',
           ),
           duration: const Duration(seconds: 2),
         ),
@@ -829,7 +829,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       setState(() => _isFavorite = !next);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Could not update favorite: $e')));
+      ).showSnackBar(SnackBar(content: Text('Could not update song alerts: $e')));
     } finally {
       if (mounted) setState(() => _favoriteBusy = false);
     }

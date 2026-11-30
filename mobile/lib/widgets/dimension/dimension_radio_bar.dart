@@ -110,11 +110,15 @@ class DimensionRadioBar extends StatelessWidget {
             children: [
               ListTile(
                 leading: Icon(
-                  ctrl.isFavorite ? Icons.star : Icons.star_border,
+                  ctrl.isFavorite
+                      ? Icons.notifications_active
+                      : Icons.notifications_none,
                   color: ctrl.isFavorite ? DimensionTokens.neonCyan : null,
                 ),
                 title: Text(
-                  ctrl.isFavorite ? 'In favorites' : 'Add to favorites',
+                  ctrl.isFavorite
+                      ? 'Song alerts on'
+                      : 'Notify me when this song plays',
                 ),
                 onTap: ctrl.favoriteBusy
                     ? null
