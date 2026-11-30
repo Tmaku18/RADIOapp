@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { usePlayback } from '@/components/playback';
-import type { PlaybackTrack } from '@/components/playback';
-import { songsApi } from '@/lib/api';
+import {
+  canPlayFullSong,
+  toFullPlaybackQueue,
+  toSamplePlaybackTrack,
+} from '@/lib/discography-playback';
 import { ArtworkImage } from '@/components/common/ArtworkImage';
 
 export type DiscographyTrack = {
@@ -34,14 +37,10 @@ function formatPrice(cents?: number | null): string {
   return `$${(c / 100).toFixed(2)}`;
 }
 
-/** URL to play for a row: full track when owned, otherwise the 30s sample. */
+/** Something we can start: a full file, or a 30s sample. */
 function playableUrl(t: DiscographyTrack): string | null {
-  if (t.owned) return t.audioUrl ?? t.sampleUrl ?? null;
+  if (canPlayFullSong(t)) return t.audioUrl ?? t.sampleUrl ?? null;
   return t.sampleUrl ?? null;
-}
-
-function clamp(n: number, min: number, max: number) {
-  return Math.min(Math.max(n, min), max);
 }
 
 function formatTime(seconds: number): string {
@@ -61,20 +60,14 @@ type Props = {
   onRecordListen?: (trackId: string) => Promise<void> | void;
   onBuy?: (trackId: string) => Promise<void> | void;
   onDownload?: (trackId: string) => Promise<void> | void;
-  onProRadioPaywall?: () => void;
+  /**
+   * Entitled songs across the artist (albums + singles). Previous/next walks
+   * this list. Defaults to [tracks].
+   */
+  catalog?: DiscographyTrack[];
+  /** Fired when a 30s sample starts, so the page can offer Pro without blocking. */
+  onSamplePlayed?: (trackId: string) => void;
 };
-
-function toPlaybackTrack(t: DiscographyTrack): PlaybackTrack {
-  return {
-    id: t.id,
-    title: t.owned ? t.title : `${t.title} (Sample)`,
-    artistName: t.artistName,
-    artistId: t.artistId,
-    artworkUrl: t.artworkUrl ?? null,
-    audioUrl: playableUrl(t) ?? '',
-    durationSeconds: t.owned ? t.durationSeconds ?? 0 : 30,
-  };
-}
 
 export function DiscographyPlayer({
   tracks,
@@ -82,78 +75,43 @@ export function DiscographyPlayer({
   onRecordListen,
   onBuy,
   onDownload,
-  onProRadioPaywall,
+  catalog,
+  onSamplePlayed,
 }: Props) {
   const { state, actions } = usePlayback();
-  const [seeking, setSeeking] = useState(false);
   const recordedForTrackRef = useRef<Set<string>>(new Set());
 
   const isDiscographyActive =
     (state.source === 'discography' || state.source === 'proRadio') && !!state.track;
   const activeId = isDiscographyActive ? state.track!.id : null;
-  const activeIndex = useMemo(() => tracks.findIndex((t) => t.id === activeId), [tracks, activeId]);
-  const activeTrack = useMemo(() => (activeIndex >= 0 ? tracks[activeIndex] : null), [tracks, activeIndex]);
   const isPlaying = state.isPlaying;
-  const currentTime = state.currentTime;
-  const duration = state.duration;
-  const volume = state.volume;
-
-  const canPrev = activeIndex > 0;
-  const canNext = activeIndex >= 0 && activeIndex < tracks.length - 1;
 
   const playIndex = useCallback(
     async (index: number, autoPlay = false) => {
       const t = tracks[index];
       if (!t) return;
 
-      const streamEntitled =
-        t.streamEntitled === true || t.owned === true;
-      if (t.proRadioEligible && !streamEntitled) {
-        onProRadioPaywall?.();
+      if (canPlayFullSong(t)) {
+        const catalogQueue = toFullPlaybackQueue(catalog ?? tracks);
+        const found = catalogQueue.findIndex((item) => item.id === t.id);
+        const queue = found >= 0 ? catalogQueue : toFullPlaybackQueue([t]);
+        const start = found >= 0 ? found : 0;
+        if (!queue.length) return;
+        await actions.playProRadioQueue(queue, start);
+        if (autoPlay) await actions.play();
         return;
       }
 
-      if (streamEntitled && !t.owned) {
-        try {
-          const res = await songsApi.getStreamUrl(t.id);
-          const url = res.data?.url;
-          if (!url) return;
-          actions.playProRadioQueue(
-            [
-              {
-                id: t.id,
-                title: t.title,
-                artistName: t.artistName,
-                artistId: t.artistId,
-                artworkUrl: t.artworkUrl ?? null,
-                audioUrl: url,
-                durationSeconds: t.durationSeconds ?? 0,
-              },
-            ],
-            0,
-          );
-          if (autoPlay) await actions.play();
-          return;
-        } catch {
-          return;
-        }
+      const sample = toSamplePlaybackTrack(t);
+      if (!sample) {
+        return;
       }
-
-      if (!playableUrl(t)) return;
-      actions.loadTrack(toPlaybackTrack(t), 'discography');
+      actions.loadTrack(sample, 'discography');
+      onSamplePlayed?.(t.id);
       if (autoPlay) await actions.play();
     },
-    [actions, onProRadioPaywall, tracks],
+    [actions, catalog, onSamplePlayed, tracks],
   );
-
-  const togglePlay = useCallback(async () => {
-    if (!activeTrack) {
-      const idx = tracks.findIndex((t) => !!playableUrl(t));
-      if (idx >= 0) await playIndex(idx, true);
-      return;
-    }
-    await actions.togglePlay();
-  }, [activeTrack, actions, playIndex, tracks]);
 
   const handleRowPlay = useCallback(
     async (trackId: string) => {
@@ -170,13 +128,6 @@ export function DiscographyPlayer({
       await playIndex(idx, true);
     },
     [activeId, isPlaying, actions, playIndex, tracks],
-  );
-
-  const onSeekChange = useCallback(
-    (value: number) => {
-      actions.seek(clamp(value, 0, Number.isFinite(duration) ? duration : value));
-    },
-    [actions, duration],
   );
 
   // 30s listen recording when playing from discography
@@ -236,8 +187,20 @@ export function DiscographyPlayer({
                   onClick={() => void handleRowPlay(t.id)}
                   disabled={!playableUrl(t)}
                   className="group relative shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-muted/40 border border-border/60 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
-                  aria-label={isActive && isPlaying ? 'Pause' : t.owned ? 'Play' : 'Play sample'}
-                  title={isActive && isPlaying ? 'Pause' : t.owned ? 'Play' : 'Play sample'}
+                  aria-label={
+                    isActive && isPlaying
+                      ? 'Pause'
+                      : canPlayFullSong(t)
+                        ? 'Play'
+                        : 'Play sample'
+                  }
+                  title={
+                    isActive && isPlaying
+                      ? 'Pause'
+                      : canPlayFullSong(t)
+                        ? 'Play'
+                        : 'Play sample'
+                  }
                 >
                   {t.artworkUrl && (
                     <ArtworkImage
@@ -266,6 +229,8 @@ export function DiscographyPlayer({
                     <p className="font-medium truncate">{t.title}</p>
                     {t.owned ? (
                       <Badge variant="secondary" className="shrink-0">Owned</Badge>
+                    ) : canPlayFullSong(t) ? (
+                      <Badge variant="secondary" className="shrink-0">Full</Badge>
                     ) : (
                       <Badge variant="outline" className="shrink-0">Sample · 0:30</Badge>
                     )}
@@ -330,54 +295,6 @@ export function DiscographyPlayer({
           })}
         </ul>
       </div>
-
-      {/* Inline controls when this discography is the active source (global Now Playing bar shows track everywhere) */}
-      {isDiscographyActive && activeTrack && (
-        <div className="mt-4 p-4 rounded-xl border border-border bg-muted/20 flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="icon" disabled={!canPrev} onClick={() => void playIndex(activeIndex - 1, true)} aria-label="Previous">
-              ⏮
-            </Button>
-            <Button type="button" variant="default" size="icon" onClick={() => void togglePlay()} aria-label={isPlaying ? 'Pause' : 'Play'}>
-              {isPlaying ? '⏸' : '▶'}
-            </Button>
-            <Button type="button" variant="ghost" size="icon" disabled={!canNext} onClick={() => void playIndex(activeIndex + 1, true)} aria-label="Next">
-              ⏭
-            </Button>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] text-muted-foreground font-mono flex-1 min-w-0">
-            <span className="w-10 text-right shrink-0">{formatTime(currentTime)}</span>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, duration || 0)}
-              step={0.25}
-              value={Math.min(currentTime, duration || 0)}
-              onMouseDown={() => setSeeking(true)}
-              onMouseUp={() => setSeeking(false)}
-              onTouchStart={() => setSeeking(true)}
-              onTouchEnd={() => setSeeking(false)}
-              onChange={(e) => onSeekChange(Number(e.target.value))}
-              className="w-full max-w-[200px]"
-              aria-label="Seek"
-            />
-            <span className="w-10 shrink-0">{formatTime(duration || 0)}</span>
-          </div>
-          <div className="flex items-center gap-2 w-32">
-            <span className="text-xs text-muted-foreground">🔊</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={volume}
-              onChange={(e) => actions.setVolume(Number(e.target.value))}
-              className="w-full"
-              aria-label="Volume"
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

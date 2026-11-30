@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlaybackOptional } from '@/components/playback/PlaybackProvider';
 import { leaderboardApi, radioApi, songsApi } from '@/lib/api';
+import { SAMPLE_WINDOW_SECONDS } from '@/lib/playback-seek';
 
 const REACTION_STORAGE_KEY = 'radio:reactionByVoteKey';
 type StoredReactions = Record<string, 'fire' | 'shit'>;
@@ -29,12 +30,21 @@ export type DimensionPlayerModel = {
   volume: number;
   temperature: number | null;
   canTransport: boolean;
+  /** Scrub and ±10s. Live radio is never seekable. */
   canSkip: boolean;
+  /** Queue has a previous track (full songs only). */
+  canSkipTrackPrevious: boolean;
+  /** Queue has a next track (full songs only). */
+  canSkipTrackNext: boolean;
+  /** SAMPLE, FULL, or LIVE. Null when nothing on-demand is loaded. */
+  modeLabel: 'LIVE' | 'SAMPLE' | 'FULL' | null;
   togglePlay: () => void;
   setVolume: (value: number) => void;
   seekPrev: () => void;
   seekNext: () => void;
   seekToProgress: (percent: number) => void;
+  skipTrackPrevious: () => void;
+  skipTrackNext: () => void;
   canVote: boolean;
   selectedReaction: 'fire' | 'shit' | null;
   isVoting: boolean;
@@ -186,9 +196,17 @@ export function useDimensionPlayer(): DimensionPlayerModel {
   const showLiveBadge =
     state?.source === 'radio' && showAsPlaying && !state?.isLoading;
 
-  const duration =
-    state?.duration && state.duration > 0
+  const reportedDuration =
+    state?.duration && Number.isFinite(state.duration) && state.duration > 0
       ? state.duration
+      : 0;
+  const duration = track?.isSample
+    ? Math.min(
+        reportedDuration > 0 ? reportedDuration : SAMPLE_WINDOW_SECONDS,
+        SAMPLE_WINDOW_SECONDS,
+      )
+    : reportedDuration > 0
+      ? reportedDuration
       : track?.durationSeconds ?? 0;
   const currentTime = state?.currentTime ?? 0;
   const progress =
@@ -230,8 +248,24 @@ export function useDimensionPlayer(): DimensionPlayerModel {
   );
 
   const canSkip =
-    (state?.source === 'discography' || state?.source === 'refinery') &&
+    (state?.source === 'discography' ||
+      state?.source === 'refinery' ||
+      state?.source === 'proRadio') &&
     duration > 0;
+  const canSkipTrackNext =
+    state?.source === 'proRadio' && state?.canSkipNext === true;
+  const canSkipTrackPrevious =
+    state?.source === 'proRadio' && state?.canSkipPrevious === true;
+  const modeLabel: 'LIVE' | 'SAMPLE' | 'FULL' | null =
+    state?.source === 'radio'
+      ? 'LIVE'
+      : track?.isSample
+        ? 'SAMPLE'
+        : state?.source === 'proRadio' ||
+            state?.source === 'discography' ||
+            state?.source === 'refinery'
+          ? 'FULL'
+          : null;
 
   const seekPrev = useCallback(() => {
     if (!actions || !canSkip) return;
@@ -251,6 +285,16 @@ export function useDimensionPlayer(): DimensionPlayerModel {
     },
     [actions, duration, state?.source],
   );
+
+  const skipTrackPrevious = useCallback(() => {
+    if (!actions || !canSkipTrackPrevious) return;
+    actions.skipPrevious();
+  }, [actions, canSkipTrackPrevious]);
+
+  const skipTrackNext = useCallback(() => {
+    if (!actions || !canSkipTrackNext) return;
+    actions.skipNext();
+  }, [actions, canSkipTrackNext]);
 
   const displayTemperature =
     state?.source && state.source !== 'radio' ? null : temperature;
@@ -272,11 +316,16 @@ export function useDimensionPlayer(): DimensionPlayerModel {
       temperature: displayTemperature,
       canTransport: !!actions && (!!track || !!state?.source),
       canSkip,
+      canSkipTrackPrevious,
+      canSkipTrackNext,
+      modeLabel,
       togglePlay,
       setVolume,
       seekPrev,
       seekNext,
       seekToProgress,
+      skipTrackPrevious,
+      skipTrackNext,
       canVote,
       selectedReaction,
       isVoting,
@@ -298,11 +347,16 @@ export function useDimensionPlayer(): DimensionPlayerModel {
       displayTemperature,
       actions,
       canSkip,
+      canSkipTrackPrevious,
+      canSkipTrackNext,
+      modeLabel,
       togglePlay,
       setVolume,
       seekPrev,
       seekNext,
       seekToProgress,
+      skipTrackPrevious,
+      skipTrackNext,
       canVote,
       selectedReaction,
       isVoting,

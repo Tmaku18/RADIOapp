@@ -94,6 +94,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
   String? _downloadingId;
   Timer? _listenTimer;
   Timer? _sampleStopTimer;
+  StreamSubscription<Duration>? _sampleLimitSub;
   Timer? _focusClearTimer;
   Map<String, dynamic>? _liveSession;
   bool _liveActionLoading = false;
@@ -238,6 +239,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
   void dispose() {
     _listenTimer?.cancel();
     _sampleStopTimer?.cancel();
+    _sampleLimitSub?.cancel();
     _focusClearTimer?.cancel();
     _scrollController.dispose();
     _fanEmail.dispose();
@@ -597,6 +599,8 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
 
     _listenTimer?.cancel();
     _sampleStopTimer?.cancel();
+    _sampleLimitSub?.cancel();
+    _sampleLimitSub = null;
     if (mounted) {
       setState(() {
         _activeSongId = s.id;
@@ -657,10 +661,8 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
     final owns = _ownsSong(s);
     final isBeat = s.isBeat;
 
-    if (!isBeat && s.proRadioEligible && !s.streamEntitled && !owns) {
-      await ProRadioPaywallSheet.show(context);
-      return;
-    }
+    final showSampleUpsell =
+        !isBeat && s.proRadioEligible && !_canStreamFull(s);
 
     if (!isBeat && _canStreamFull(s)) {
       await _playViaProRadio(s, toggle: toggle);
@@ -686,6 +688,8 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
 
     _listenTimer?.cancel();
     _sampleStopTimer?.cancel();
+    await _sampleLimitSub?.cancel();
+    _sampleLimitSub = null;
     if (mounted) {
       setState(() {
         _activeSongId = s.id;
@@ -735,9 +739,15 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
               'source': owns
                   ? 'discography'
                   : (isBeat ? 'beat_preview' : 'sample'),
-              // Non-owners must not scrub song samples (30s timer). Beats allow
-              // full listen-before-buy so seeking is OK for marketplace previews.
-              'noSeek': !owns && !isBeat,
+              // Rendered samples are their own ~30s file (start at 0). When no
+              // sample exists we play the full file from the sample point and
+              // only allow seeking inside that 30s window.
+              if (!owns && !isBeat) ...{
+                'sampleStartMs': usingFallbackSample
+                    ? (s.sampleStartSeconds * 1000).round()
+                    : 0,
+                'sampleWindowMs': 30000,
+              },
             },
           ),
         ),
@@ -759,12 +769,24 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
       return;
     }
 
-    // When no rendered sample exists, stop after 30s so non-buyers can't hear
-    // the full song (beats are intentionally full-length previews).
-    if (usingFallbackSample) {
-      _sampleStopTimer = Timer(const Duration(seconds: 30), () async {
+    // Stop at the end of the 30s window. Seeking backward stays inside it;
+    // a wall-clock timer would cut the preview short after a rewind.
+    if (!owns && !isBeat) {
+      final startMs = usingFallbackSample
+          ? (s.sampleStartSeconds * 1000).round()
+          : 0;
+      final end = Duration(milliseconds: startMs + 30000);
+      _sampleLimitSub = _player.positionStream.listen((pos) async {
+        if (pos < end) return;
+        final tag = _player.sequenceState.currentSource?.tag;
+        if (tag is! MediaItem || tag.extras?['source'] != 'sample') return;
+        if (tag.id != s.id) return;
+        final sub = _sampleLimitSub;
+        _sampleLimitSub = null;
+        await sub?.cancel();
         try {
           await _player.pause();
+          if (_player.position > end) await _player.seek(end);
         } catch (_) {}
       });
     }
@@ -780,6 +802,22 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
       _isPlaying = true;
     });
     if (owns) _scheduleListenRecord(s.id);
+    if (showSampleUpsell && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            '30-second sample. Pro-Radio plays the full song.',
+          ),
+          action: SnackBarAction(
+            label: 'Pro',
+            onPressed: () {
+              if (!context.mounted) return;
+              ProRadioPaywallSheet.show(context);
+            },
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _buySong(Song s) async {
@@ -1699,9 +1737,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
                           ? (s.forSale
                               ? 'BEAT FOR SALE · full preview'
                               : 'Beat · full preview')
-                          : (s.proRadioEligible
-                              ? 'Pro-Radio · subscribe for full play'
-                              : 'Song · 30s sample only'));
+                          : '30s sample · Pro for the full song');
                   final focused = _highlightedSongId == s.id;
                   return Padding(
                     key: _keyForSong(s.id),
@@ -1798,7 +1834,9 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
                                           borderRadius: BorderRadius.circular(999),
                                         ),
                                         child: Text(
-                                          'SONG · SAMPLE ONLY',
+                                          _canStreamFull(s)
+                                              ? 'FULL SONG'
+                                              : 'SAMPLE · 0:30',
                                           style: TextStyle(
                                             color: surfaces.textMuted,
                                             fontSize: 9,
@@ -1917,9 +1955,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
                                           ? 'Play full beat'
                                           : (_canStreamFull(s)
                                               ? 'Play full song'
-                                              : (s.proRadioEligible
-                                                  ? 'Play with Pro-Radio'
-                                                  : 'Play sample'))),
+                                              : 'Play sample')),
                                 ),
                               ),
                               const SizedBox(width: 8),

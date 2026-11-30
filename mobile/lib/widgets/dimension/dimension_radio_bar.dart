@@ -14,6 +14,7 @@ import '../../core/services/radio_share.dart';
 import '../../core/theme/dimension_tokens.dart';
 import '../../features/player/dimension_player_controller.dart';
 import '../../features/player/radio_capture_screen.dart';
+import '../../features/pro_radio/pro_radio_player_screen.dart';
 import '../../features/player/widgets/song_stories_strip.dart';
 import '../../features/player/widgets/synced_lyrics_panel.dart';
 import '../../features/pro_radio/widgets/add_to_playlist_sheet.dart';
@@ -256,12 +257,27 @@ class DimensionRadioBar extends StatelessWidget {
 
             final openInShell = onOpenPlayer;
             final extras = item.extras;
+            final source = extras?['source']?.toString();
+            final isOnDemand =
+                source == 'pro_radio' ||
+                source == 'sample' ||
+                source == 'discography' ||
+                source == 'beat_preview';
             final isRadio =
-                extras == null ||
-                extras['source'] == 'radio' ||
-                extras['radioId'] != null;
+                !isOnDemand &&
+                (extras == null ||
+                    extras['source'] == 'radio' ||
+                    extras['radioId'] != null);
             void openPlayer() {
               HapticFeedback.lightImpact();
+              if (isOnDemand) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ProRadioPlayerScreen(),
+                  ),
+                );
+                return;
+              }
               if (isRadio && openInShell != null) {
                 openInShell();
                 return;

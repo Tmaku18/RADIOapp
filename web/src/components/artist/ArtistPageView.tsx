@@ -9,8 +9,13 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { DiscographyPlayer, type DiscographyTrack } from '@/components/player/DiscographyPlayer';
+import { toast } from 'sonner';
 import { usePlayback } from '@/components/playback';
-import { ProRadioPaywallCard } from '@/components/pro-radio/ProRadioPaywallCard';
+import {
+  canPlayFullSong,
+  toFullPlaybackQueue,
+  toSamplePlaybackTrack,
+} from '@/lib/discography-playback';
 import { SongLikesDialog } from '@/components/songs/SongLikesDialog';
 import { FanEmailCard } from '@/components/artist/FanEmailCard';
 import { ShareArtistButton } from '@/components/artist/ShareArtistButton';
@@ -183,7 +188,7 @@ export function ArtistPageView({
   const [likesDialogSongTitle, setLikesDialogSongTitle] = useState('');
   const [ownedIds, setOwnedIds] = useState<Set<string>>(new Set());
   const [buyingId, setBuyingId] = useState<string | null>(null);
-  const [proRadioPaywallOpen, setProRadioPaywallOpen] = useState(false);
+  const sampleUpsellShownRef = useRef<Set<string>>(new Set());
   const [songSort, setSongSort] = useState<SongSortKey>('newest');
 
   const refreshFollowState = async (targetUserId: string) => {
@@ -471,60 +476,78 @@ export function ArtistPageView({
     }
   };
 
-  const handlePlayPopular = async (song: ArtistSong) => {
-    const owned = !!song.owned || ownedIds.has(song.id);
-    const streamEntitled = song.streamEntitled === true || owned;
-    const proRadioEligible = song.proRadioEligible === true;
+  const noteSampleUpsell = (songId: string) => {
+    const song = data?.librarySongs.find((row) => row.id === songId);
+    if (!song?.proRadioEligible) return;
+    if (sampleUpsellShownRef.current.has(songId)) return;
+    sampleUpsellShownRef.current.add(songId);
+    toast.message('Playing a 30-second sample', {
+      description: 'Pro-Radio plays the full song, and you can skip around it.',
+      action: {
+        label: 'Get Pro',
+        onClick: () => {
+          window.location.assign('/pro-radio');
+        },
+      },
+    });
+  };
 
-    if (proRadioEligible && !streamEntitled) {
-      setProRadioPaywallOpen(true);
+  const catalogTracks = () =>
+    (data?.librarySongs ?? [])
+      .filter((song) => song.productKind !== 'beat')
+      .map((song) => toDiscographyTrack(song, likedBySongId, ownedIds));
+
+  const handlePlayPopular = async (song: ArtistSong) => {
+    if (song.productKind === 'beat') {
+      const owned = !!song.owned || ownedIds.has(song.id);
+      const url = owned
+        ? song.audioUrl ?? song.sampleUrl ?? song.previewUrl ?? null
+        : song.sampleUrl ?? song.previewUrl ?? song.audioUrl ?? null;
+      if (!url) return;
+      actions.loadTrack(
+        {
+          id: song.id,
+          title: song.title,
+          artistName: song.artistName,
+          artistId: song.artistId,
+          artworkUrl: song.artworkUrl,
+          audioUrl: url,
+          durationSeconds: owned ? song.durationSeconds : 30,
+          isSample: !owned,
+        },
+        'discography',
+      );
+      await actions.play();
       return;
     }
 
-    if (streamEntitled && !owned) {
-      try {
-        const res = await songsApi.getStreamUrl(song.id);
-        const url = res.data?.url;
-        if (!url) return;
-        actions.playProRadioQueue(
-          [
-            {
-              id: song.id,
-              title: song.title,
-              artistName: song.artistName,
-              artistId: song.artistId,
-              artworkUrl: song.artworkUrl,
-              audioUrl: url,
-              durationSeconds: song.durationSeconds,
-            },
-          ],
-          0,
-        );
-        await actions.play();
-        void handleRecordListen(song.id);
-        return;
-      } catch {
+    const track = toDiscographyTrack(song, likedBySongId, ownedIds);
+    if (canPlayFullSong(track)) {
+      const queue = toFullPlaybackQueue(catalogTracks());
+      const start = queue.findIndex((item) => item.id === song.id);
+      const playQueue = start >= 0 ? queue : toFullPlaybackQueue([track]);
+      const startAt = start >= 0 ? start : 0;
+      if (!playQueue.length) {
         setError('Could not play the full song.');
         return;
       }
+      try {
+        await actions.playProRadioQueue(playQueue, startAt);
+        await actions.play();
+        void handleRecordListen(song.id);
+      } catch {
+        setError('Could not play the full song.');
+      }
+      return;
     }
 
-    const url = owned
-      ? song.audioUrl ?? song.sampleUrl ?? song.previewUrl ?? null
-      : song.sampleUrl ?? song.previewUrl ?? null;
-    if (!url) return;
-    actions.loadTrack(
-      {
-        id: song.id,
-        title: owned ? song.title : `${song.title} (Sample)`,
-        artistName: song.artistName,
-        artistId: song.artistId,
-        artworkUrl: song.artworkUrl,
-        audioUrl: url,
-        durationSeconds: owned ? song.durationSeconds : 30,
-      },
-      owned ? 'discography' : 'discography',
-    );
+    const sample = toSamplePlaybackTrack({
+      ...track,
+      sampleUrl: track.sampleUrl ?? song.previewUrl ?? null,
+    });
+    if (!sample) return;
+    actions.loadTrack(sample, 'discography');
+    noteSampleUpsell(song.id);
     await actions.play();
   };
 
@@ -867,11 +890,16 @@ export function ArtistPageView({
                       variant="outline"
                       onClick={() => void handlePlayPopular(song)}
                       disabled={
-                        !(song.owned || ownedIds.has(song.id)) &&
-                        !(song.sampleUrl ?? song.previewUrl)
+                        !(song.owned || ownedIds.has(song.id) || song.streamEntitled) &&
+                        !(song.sampleUrl ?? song.previewUrl ?? song.audioUrl)
                       }
                     >
-                      {song.owned || ownedIds.has(song.id) ? 'Play' : 'Sample'}
+                      {song.productKind === 'beat' ||
+                      song.owned ||
+                      ownedIds.has(song.id) ||
+                      song.streamEntitled
+                        ? 'Play'
+                        : 'Play sample'}
                     </Button>
                     {!(song.owned || ownedIds.has(song.id)) &&
                     song.forSale !== false ? (
@@ -950,11 +978,14 @@ export function ArtistPageView({
                     tracks={album.tracks.map((song) =>
                       toDiscographyTrack(song, likedBySongId, ownedIds),
                     )}
+                    catalog={(data?.librarySongs ?? [])
+                      .filter((song) => song.productKind !== 'beat')
+                      .map((song) => toDiscographyTrack(song, likedBySongId, ownedIds))}
                     onToggleLike={handleToggleLike}
                     onRecordListen={handleRecordListen}
                     onBuy={handleBuy}
                     onDownload={handleDownload}
-                    onProRadioPaywall={() => setProRadioPaywallOpen(true)}
+                    onSamplePlayed={noteSampleUpsell}
                   />
                 </div>
               ))}
@@ -967,11 +998,14 @@ export function ArtistPageView({
                     tracks={singles.map((song) =>
                       toDiscographyTrack(song, likedBySongId, ownedIds),
                     )}
+                    catalog={(data?.librarySongs ?? [])
+                      .filter((song) => song.productKind !== 'beat')
+                      .map((song) => toDiscographyTrack(song, likedBySongId, ownedIds))}
                     onToggleLike={handleToggleLike}
                     onRecordListen={handleRecordListen}
                     onBuy={handleBuy}
                     onDownload={handleDownload}
-                    onProRadioPaywall={() => setProRadioPaywallOpen(true)}
+                    onSamplePlayed={noteSampleUpsell}
                   />
                 </div>
               )}
@@ -995,14 +1029,6 @@ export function ArtistPageView({
         songTitle={likesDialogSongTitle}
       />
 
-      {proRadioPaywallOpen && (
-        <div className="space-y-2">
-          <ProRadioPaywallCard successPath={artistProfileHref(artistId)} />
-          <Button variant="ghost" type="button" onClick={() => setProRadioPaywallOpen(false)}>
-            Close
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

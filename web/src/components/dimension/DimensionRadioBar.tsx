@@ -2,11 +2,14 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { ExpandedPlayer } from '@/components/playback/ExpandedPlayer';
 import {
   FastForward,
   Flame,
   Pause,
   Play,
+  SkipBack,
+  SkipForward,
   VolumeX,
   Rewind,
   Volume2,
@@ -172,8 +175,14 @@ export function DimensionRadioBar({ player }: DimensionRadioBarProps) {
   const playback = usePlaybackOptional();
   const artRef = useBassPulseRef(playback?.bassRef);
   const [albumBurst, setAlbumBurst] = useState<AlbumReactionBurst | null>(null);
+  const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
   const tempLabel =
     player.temperature != null ? `${player.temperature}°` : '—';
+  const source = playback?.state.source ?? null;
+  const trackId = playback?.state.track?.id ?? null;
+  const expandable = !!trackId && source !== 'radio' && source !== null;
+  const expanded = expandable && expandedTrackId === trackId;
+  const hasTrackQueue = player.canSkipTrackPrevious || player.canSkipTrackNext;
 
   return (
     <footer
@@ -185,13 +194,19 @@ export function DimensionRadioBar({ player }: DimensionRadioBarProps) {
       <div className="neon-line" aria-hidden />
       <div className="max-w-7xl mx-auto px-4 lg:px-8 py-2 flex items-center gap-3">
         <Link
-          href={player.listenHref}
-          onClick={() => {
+          href={expandable ? '#' : player.listenHref}
+          onClick={(event) => {
+            if (expandable) {
+              event.preventDefault();
+              setExpandedTrackId(trackId);
+              return;
+            }
             if (player.listenHref.startsWith('/listen')) {
               signalRadioNavIntent();
             }
           }}
           className="pointer-events-auto flex items-center gap-3 min-w-0 flex-1 lg:flex-none lg:w-72 hover:opacity-90 transition-opacity"
+          aria-label={expandable ? 'Open player' : 'Open live radio'}
         >
           <AlbumReactionHost
             burst={albumBurst}
@@ -218,7 +233,11 @@ export function DimensionRadioBar({ player }: DimensionRadioBarProps) {
             ) : (
               <div className="flex items-center gap-2">
                 <span className="font-dim-mono text-[10px] tracking-[0.25em] dim-text-subtle">
-                  NETWORX
+                  {player.modeLabel === 'SAMPLE'
+                    ? 'SAMPLE'
+                    : player.modeLabel === 'FULL'
+                      ? 'FULL'
+                      : 'NETWORX'}
                 </span>
               </div>
             )}
@@ -245,6 +264,19 @@ export function DimensionRadioBar({ player }: DimensionRadioBarProps) {
 
         <div className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
           <div className="pointer-events-auto flex items-center gap-3">
+            {hasTrackQueue ? (
+              <button
+                type="button"
+                onClick={player.skipTrackPrevious}
+                disabled={!player.canSkipTrackPrevious}
+                data-testid="player-skip-previous-btn"
+                className="w-8 h-8 rounded-full bg-white/5 dim-text flex items-center justify-center hover:bg-white/10 transition-colors disabled:opacity-30"
+                aria-label="Previous song"
+                title="Previous song"
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
+            ) : null}
             {player.canSkip ? (
               <button
                 type="button"
@@ -295,6 +327,19 @@ export function DimensionRadioBar({ player }: DimensionRadioBarProps) {
                 title="Forward 10s"
               >
                 <FastForward className="w-4 h-4" />
+              </button>
+            ) : null}
+            {hasTrackQueue ? (
+              <button
+                type="button"
+                onClick={player.skipTrackNext}
+                disabled={!player.canSkipTrackNext}
+                data-testid="player-skip-next-btn"
+                className="w-8 h-8 rounded-full bg-white/5 dim-text flex items-center justify-center hover:bg-white/10 transition-colors disabled:opacity-30"
+                aria-label="Next song"
+                title="Next song"
+              >
+                <SkipForward className="w-4 h-4" />
               </button>
             ) : null}
             {player.canVote ? (
@@ -354,6 +399,9 @@ export function DimensionRadioBar({ player }: DimensionRadioBarProps) {
           </div>
         </div>
       </div>
+      {expanded && expandable ? (
+        <ExpandedPlayer player={player} onClose={() => setExpandedTrackId(null)} />
+      ) : null}
     </footer>
   );
 }

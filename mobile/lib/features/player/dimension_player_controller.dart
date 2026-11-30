@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/audio_player_service.dart';
 import '../../core/services/radio_connection_monitor.dart';
 import '../../core/services/radio_service.dart';
+import 'sample_seek.dart';
 
 /// Flutter port of web [useDimensionPlayer.ts] — read-only mapping to bar UI.
 class DimensionPlayerController extends ChangeNotifier {
@@ -60,12 +61,14 @@ class DimensionPlayerController extends ChangeNotifier {
   /// still playing buffered audio but can no longer vouch for being in sync.
   bool get isReconnecting => connectionState.isImpaired;
 
-  double get progress {
-    final dur = _player.duration;
-    final pos = _player.position;
-    if (dur == null || dur.inMilliseconds <= 0) return 0;
-    return (pos.inMilliseconds / dur.inMilliseconds * 100).clamp(0, 100);
-  }
+  SampleWindow? get _sampleWindow =>
+      sampleWindowFromExtras(_media?.extras);
+
+  double get progress => sampleProgress(
+        position: _player.position,
+        window: _sampleWindow,
+        fileDuration: _player.duration,
+      );
 
   String get elapsedLabel => _formatTime(_player.position);
   String get totalLabel {
@@ -142,13 +145,26 @@ class DimensionPlayerController extends ChangeNotifier {
     final extras = media.extras;
     if (extras != null) {
       if (extras['source'] == 'radio') return false;
-      if (extras['radioId'] != null) return false;
-      // Sample previews emulate the 30s window on the full file; scrubbing
-      // would expose the rest of the track to non-owners.
-      if (extras['noSeek'] == true) return false;
+      if (extras['radioId'] != null && extras['source'] != 'sample') {
+        return false;
+      }
+      // Discover clips stay locked. Windowed samples can be scrubbed inside
+      // the 30s slice even when the underlying file is longer.
+      if (extras['noSeek'] == true && extras['sampleWindowMs'] == null) {
+        return false;
+      }
+      if (extras['sampleWindowMs'] != null) return true;
     }
     final d = _player.duration;
     return d != null && d.inSeconds > 0;
+  }
+
+  Duration _boundedSeek(Duration target) {
+    return clampSampleSeek(
+      target: target,
+      window: _sampleWindow,
+      fileDuration: _player.duration,
+    );
   }
 
   void _onPausedChanged() => notifyListeners();
@@ -276,26 +292,31 @@ class DimensionPlayerController extends ChangeNotifier {
 
   Future<void> seekPrev() async {
     if (!canSkip) return;
-    final pos = _player.position;
-    await _player.seek(Duration(seconds: (pos.inSeconds - 10).clamp(0, 999999)));
+    await _player.seek(_boundedSeek(_player.position - const Duration(seconds: 10)));
   }
 
   Future<void> seekNext() async {
     if (!canSkip) return;
-    final dur = _player.duration;
-    if (dur == null) return;
-    final pos = _player.position;
-    await _player.seek(
-      Duration(seconds: (pos.inSeconds + 10).clamp(0, dur.inSeconds)),
-    );
+    await _player.seek(_boundedSeek(_player.position + const Duration(seconds: 10)));
   }
 
   Future<void> seekToProgress(double percent) async {
     if (!canSkip) return;
+    final window = _sampleWindow;
+    if (window != null && window.span.inMilliseconds > 0) {
+      final target = window.start +
+          Duration(
+            milliseconds: (window.span.inMilliseconds * percent / 100).round(),
+          );
+      await _player.seek(_boundedSeek(target));
+      return;
+    }
     final dur = _player.duration;
     if (dur == null) return;
     await _player.seek(
-      Duration(milliseconds: (dur.inMilliseconds * percent / 100).round()),
+      _boundedSeek(
+        Duration(milliseconds: (dur.inMilliseconds * percent / 100).round()),
+      ),
     );
   }
 

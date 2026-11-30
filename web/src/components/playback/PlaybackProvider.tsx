@@ -35,6 +35,11 @@ import {
 } from '@/lib/playback-preferences';
 import { createSafariFftTap, type SafariFftTap } from '@/lib/safari-fft-tap';
 import {
+  SAMPLE_WINDOW_SECONDS,
+  clampSeekTime,
+  finiteMediaDuration,
+} from '@/lib/playback-seek';
+import {
   ANALYSER_BARS,
   configureMobileAudioElement,
   createAnalyserBarsBuffer,
@@ -89,8 +94,8 @@ type PlaybackActions = {
   needsJumpToLive: () => boolean;
   /** Stop and clear current track */
   stop: () => void;
-  /** Pro-Radio: start or replace the on-demand queue */
-  playProRadioQueue: (tracks: PlaybackTrack[], startIndex?: number) => void;
+  /** Pro-Radio: start or replace the on-demand queue. Resolves once that track is loading. */
+  playProRadioQueue: (tracks: PlaybackTrack[], startIndex?: number) => Promise<void>;
   skipNext: () => void;
   skipPrevious: () => void;
   toggleShuffle: () => void;
@@ -209,6 +214,9 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
   const proRadioQueueRef = useRef<PlaybackTrack[]>([]);
   const proRadioIndexRef = useRef(-1);
   const proRadioShuffleRef = useRef(false);
+  // Bumped on every queue load so a slow stream-url fetch cannot start after
+  // the listener has already skipped or left Pro-Radio.
+  const proRadioPlayGenRef = useRef(0);
   const advanceProRadioRef = useRef<(delta: number) => void>(() => undefined);
   const barsRef = useRef(createAnalyserBarsBuffer(ANALYSER_BARS));
   const bassRef = useRef(0);
@@ -689,11 +697,32 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
 
       const onTimeUpdate = () => {
         if (activeSlotRef.current !== slot) return;
+        const track = stateRef.current.track;
+        if (track?.isSample && audio.currentTime >= SAMPLE_WINDOW_SECONDS) {
+          audio.pause();
+          try {
+            audio.currentTime = SAMPLE_WINDOW_SECONDS;
+          } catch {
+            /* ignore seek before the sample is seekable */
+          }
+          setState((s) => ({
+            ...s,
+            currentTime: SAMPLE_WINDOW_SECONDS,
+            isPlaying: false,
+          }));
+          return;
+        }
         setState((s) => ({ ...s, currentTime: audio.currentTime || 0 }));
       };
       const onDurationChange = () => {
         if (activeSlotRef.current !== slot) return;
-        setState((s) => ({ ...s, duration: audio.duration || 0 }));
+        const track = stateRef.current.track;
+        const duration = finiteMediaDuration(
+          audio.duration,
+          track?.durationSeconds ?? 0,
+          track?.isSample,
+        );
+        setState((s) => ({ ...s, duration }));
       };
       const onPlay = () => {
         if (activeSlotRef.current !== slot && handoffIncomingSlotRef.current !== slot) return;
@@ -1096,6 +1125,15 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
     };
   }, []);
 
+  const proRadioNav = () => {
+    const queue = proRadioQueueRef.current;
+    const index = proRadioIndexRef.current;
+    return {
+      canSkipNext: queue.length > 0 && index >= 0 && index < queue.length - 1,
+      canSkipPrevious: index > 0,
+    };
+  };
+
   const loadTrackImmediate = useCallback(
     (
       track: PlaybackTrack,
@@ -1120,7 +1158,11 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
         source,
         track,
         currentTime: seekSeconds ?? 0,
-        duration: track.durationSeconds || 0,
+        duration: finiteMediaDuration(
+          0,
+          track.durationSeconds || 0,
+          track.isSample,
+        ),
         isLoading: true,
         error: null,
         serverPosition: seekSeconds ?? 0,
@@ -1128,6 +1170,9 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
         isLive: autoPlay || s.pausedAt == null,
         isPlaying: autoPlay && s.pausedAt == null,
         isMuted: mutedByUserRef.current,
+        ...(source === 'proRadio'
+          ? proRadioNav()
+          : { canSkipNext: false, canSkipPrevious: false }),
       }));
 
       attachSourceToSlot(activeSlot, url, seekSeconds, autoPlay, source);
@@ -1259,6 +1304,10 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
       const pair = audioPairRef.current;
       const outgoing = getActiveAudio();
       if (!pair || !outgoing) return;
+
+      if (source !== 'proRadio') {
+        proRadioPlayGenRef.current += 1;
+      }
 
       // Leaving the station (a clip, a Pro post, a preview) should be audible,
       // but the listener's mute comes back with the station.
@@ -1497,6 +1546,17 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
     if (externalHoldCountRef.current > 0 && sourceRef.current === 'radio') return;
     const audio = getActiveAudio();
     if (!audio) return;
+    const track = stateRef.current.track;
+    if (
+      track?.isSample &&
+      (audio.ended || audio.currentTime >= SAMPLE_WINDOW_SECONDS - 0.25)
+    ) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        /* replay still starts if the element had ended */
+      }
+    }
     notifyUserPlaybackGesture();
     setState((s) => ({ ...s, isPlaying: true, error: null }));
     try {
@@ -1531,7 +1591,42 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
   const seek = useCallback(
     (time: number) => {
       const audio = getActiveAudio();
-      if (audio) audio.currentTime = time;
+      if (!audio) return;
+      const apply = () => {
+        const track = stateRef.current.track;
+        const duration = finiteMediaDuration(
+          audio.duration,
+          track?.durationSeconds ?? stateRef.current.duration,
+          track?.isSample,
+        );
+        let seekableStart: number | undefined;
+        let seekableEnd: number | undefined;
+        try {
+          if (audio.seekable && audio.seekable.length > 0) {
+            seekableStart = audio.seekable.start(0);
+            seekableEnd = audio.seekable.end(audio.seekable.length - 1);
+          }
+        } catch {
+          /* seekable can throw before metadata */
+        }
+        const t = clampSeekTime({
+          time,
+          duration,
+          seekableStart,
+          seekableEnd,
+        });
+        try {
+          audio.currentTime = t;
+        } catch {
+          /* ignore seek before the element can accept it */
+        }
+        setState((s) => ({ ...s, currentTime: t }));
+      };
+      if (audio.readyState >= 1) {
+        apply();
+        return;
+      }
+      audio.addEventListener('loadedmetadata', apply, { once: true });
     },
     [getActiveAudio],
   );
@@ -1756,12 +1851,41 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
   }, [resetHandoffState, clearAudioSlot]);
 
   const playProRadioTrackAt = useCallback(
-    (index: number, autoPlay = true) => {
+    async (index: number, autoPlay = true) => {
       const queue = proRadioQueueRef.current;
       if (!queue.length || index < 0 || index >= queue.length) return;
+      const generation = ++proRadioPlayGenRef.current;
       proRadioIndexRef.current = index;
       const track = queue[index];
-      loadTrackImmediate(track, 'proRadio', autoPlay, null);
+      let audioUrl = typeof track.audioUrl === 'string' ? track.audioUrl.trim() : '';
+      if (!audioUrl && track.resolveAudioUrl) {
+        setState((s) => ({
+          ...s,
+          source: 'proRadio',
+          track,
+          isLoading: true,
+          error: null,
+          ...proRadioNav(),
+        }));
+        try {
+          audioUrl = (await track.resolveAudioUrl())?.trim() ?? '';
+        } catch {
+          audioUrl = '';
+        }
+        if (generation !== proRadioPlayGenRef.current) return;
+        if (audioUrl) track.audioUrl = audioUrl;
+      }
+      if (generation !== proRadioPlayGenRef.current) return;
+      if (!audioUrl) {
+        setState((s) => ({
+          ...s,
+          isLoading: false,
+          isPlaying: false,
+          error: 'Could not load this song.',
+        }));
+        return;
+      }
+      loadTrackImmediate({ ...track, audioUrl }, 'proRadio', autoPlay, null);
     },
     [loadTrackImmediate],
   );
@@ -1785,9 +1909,11 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
   advanceProRadioRef.current = advanceProRadio;
 
   const playProRadioQueue = useCallback(
-    (tracks: PlaybackTrack[], startIndex = 0) => {
+    async (tracks: PlaybackTrack[], startIndex = 0) => {
       const list = tracks.filter(
-        (t) => typeof t.audioUrl === 'string' && t.audioUrl.trim().length > 0,
+        (t) =>
+          (typeof t.audioUrl === 'string' && t.audioUrl.trim().length > 0) ||
+          typeof t.resolveAudioUrl === 'function',
       );
       if (!list.length) return;
       proRadioQueueRef.current = list;
@@ -1796,7 +1922,7 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
         ...s,
         proRadioShuffle: proRadioShuffleRef.current,
       }));
-      playProRadioTrackAt(idx, true);
+      await playProRadioTrackAt(idx, true);
     },
     [playProRadioTrackAt],
   );
@@ -1825,7 +1951,11 @@ export function PlaybackProvider({ children }: PlaybackProviderProps) {
       proRadioQueueRef.current = current ? [current, ...rest] : rest;
       proRadioIndexRef.current = 0;
     }
-    setState((s) => ({ ...s, proRadioShuffle: proRadioShuffleRef.current }));
+    setState((s) => ({
+      ...s,
+      proRadioShuffle: proRadioShuffleRef.current,
+      ...(sourceRef.current === 'proRadio' ? proRadioNav() : {}),
+    }));
   }, []);
 
   const addToQueue = useCallback(

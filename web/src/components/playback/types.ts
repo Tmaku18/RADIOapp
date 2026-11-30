@@ -20,6 +20,16 @@ export interface PlaybackTrack {
   durationSeconds: number;
   /** Radio: play id for voting */
   playId?: string | null;
+  /**
+   * 30s preview. Seeking stays inside that window and the bar shows 0:30
+   * instead of the full-song length.
+   */
+  isSample?: boolean;
+  /**
+   * Fetched when a queued full track has no URL yet (artist catalog). Stored
+   * on the queue item so the next skip does not ask again.
+   */
+  resolveAudioUrl?: () => Promise<string | null>;
 }
 
 export interface PlaybackState {
@@ -45,6 +55,10 @@ export interface PlaybackState {
   isLive: boolean;
   /** Pro-Radio: shuffle mode for on-demand queue */
   proRadioShuffle: boolean;
+  /** Pro-Radio queue: another track exists after the current one. */
+  canSkipNext: boolean;
+  /** Pro-Radio queue: another track exists before the current one. */
+  canSkipPrevious: boolean;
 }
 
 export const initialPlaybackState: PlaybackState = {
@@ -61,4 +75,6 @@ export const initialPlaybackState: PlaybackState = {
   isMuted: false,
   isLive: true,
   proRadioShuffle: false,
+  canSkipNext: false,
+  canSkipPrevious: false,
 };

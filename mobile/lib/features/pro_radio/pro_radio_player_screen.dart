@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -12,8 +13,10 @@ import '../../core/theme/dimension_tokens.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../dimension/floating_album_scene.dart';
+import '../player/sample_seek.dart';
 import '../player/widgets/butterfly_swarm_backdrop.dart';
 import '../player/widgets/synced_lyrics_panel.dart';
+import 'widgets/pro_radio_paywall_sheet.dart';
 
 /// Full-screen on-demand player for Pro-Radio playlists.
 ///
@@ -67,6 +70,23 @@ class _ProRadioPlayerScreenState extends State<ProRadioPlayerScreen> {
     await _queue.togglePlayPause();
   }
 
+  Future<void> _togglePreview(MediaItem item) async {
+    final window = sampleWindowFromExtras(item.extras);
+    if (_audio.playing) {
+      await _audio.pause();
+      return;
+    }
+    final atEnd = window != null &&
+        _audio.position >= window.end - const Duration(milliseconds: 250);
+    if (atEnd || _audio.processingState == ProcessingState.completed) {
+      await _audio.seek(window?.start ?? Duration.zero);
+    }
+    final handler = AudioPlayerService.handler;
+    await handler.setUserPaused(false);
+    await handler.applyOutputVolume();
+    await _audio.play();
+  }
+
   Future<void> _skipNext() async {
     if (!_queue.canSkipNext) return;
     await _queue.skipNext();
@@ -84,8 +104,22 @@ class _ProRadioPlayerScreenState extends State<ProRadioPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final current = _queue.current;
-    final coverUrl = BrandAssets.displayArtworkUrl(current?.artworkUrl);
+    final tag = _audio.sequenceState.currentSource?.tag;
+    final previewItem = tag is MediaItem ? tag : null;
+    final previewSource = previewItem?.extras?['source']?.toString();
+    final isPreview = previewItem != null &&
+        (previewSource == 'sample' ||
+            previewSource == 'discography' ||
+            previewSource == 'beat_preview');
+    final current = isPreview ? null : _queue.current;
+    final coverUrl = BrandAssets.displayArtworkUrl(
+      isPreview ? previewItem.artUri?.toString() : current?.artworkUrl,
+    );
+    final heading = isPreview
+        ? (previewSource == 'sample'
+            ? 'Sample'
+            : (previewSource == 'beat_preview' ? 'Beat preview' : 'Full song'))
+        : (widget.playlistTitle ?? 'Pro-Radio');
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -94,7 +128,7 @@ class _ProRadioPlayerScreenState extends State<ProRadioPlayerScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          widget.playlistTitle ?? 'Pro-Radio',
+          heading,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 14),
@@ -130,7 +164,14 @@ class _ProRadioPlayerScreenState extends State<ProRadioPlayerScreen> {
             padding: EdgeInsets.only(
               top: MediaQuery.paddingOf(context).top + kToolbarHeight,
             ),
-            child: current == null
+            child: isPreview
+                ? _OnDemandPreview(
+                    item: previewItem,
+                    audio: _audio,
+                    playing: _playing,
+                    onPlayPause: () => _togglePreview(previewItem),
+                  )
+                : current == null
                 ? const _EmptyQueue()
                 : _ProRadioPlayerBody(
                     item: current,
@@ -519,6 +560,228 @@ class _ProRadioPlayerBody extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Scrubber for a single full song, beat, or 30s sample. No playlist queue.
+class _OnDemandPreview extends StatefulWidget {
+  const _OnDemandPreview({
+    required this.item,
+    required this.audio,
+    required this.playing,
+    required this.onPlayPause,
+  });
+
+  final MediaItem item;
+  final AudioPlayer audio;
+  final bool playing;
+  final VoidCallback onPlayPause;
+
+  @override
+  State<_OnDemandPreview> createState() => _OnDemandPreviewState();
+}
+
+class _OnDemandPreviewState extends State<_OnDemandPreview> {
+  Duration? _scrubTo;
+  StreamSubscription<Duration?>? _durationSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _durationSub = widget.audio.durationStream.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _durationSub?.cancel();
+    super.dispose();
+  }
+
+  SampleWindow? get _window => sampleWindowFromExtras(widget.item.extras);
+
+  String get _source => widget.item.extras?['source']?.toString() ?? '';
+
+  Duration get _start => _window?.start ?? Duration.zero;
+
+  Duration _end(Duration? fileDuration) {
+    final window = _window;
+    if (window == null) return fileDuration ?? Duration.zero;
+    if (fileDuration != null && window.end > fileDuration) return fileDuration;
+    return window.end;
+  }
+
+  String _format(Duration d) {
+    final minutes = d.inMinutes;
+    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  Future<void> _seekBy(Duration delta) async {
+    final end = _end(widget.audio.duration);
+    final next = clampSampleSeek(
+      target: widget.audio.position + delta,
+      window: _window ??
+          SampleWindow(start: Duration.zero, end: end),
+      fileDuration: widget.audio.duration,
+    );
+    await widget.audio.seek(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.networxSurfaces;
+    final scheme = Theme.of(context).colorScheme;
+    final artworkUrl = BrandAssets.displayArtworkUrl(widget.item.artUri?.toString());
+    final sample = _source == 'sample';
+    final label = sample
+        ? 'Preview · 30s sample'
+        : (_source == 'beat_preview' ? 'Beat preview' : 'Full song');
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(DimensionTokens.artworkRadius),
+              child: artworkUrl != null
+                  ? FloatingAlbumScene(
+                      key: ValueKey(artworkUrl),
+                      imageUrl: artworkUrl,
+                      floatAmplitude: 0,
+                      borderRadius: BorderRadius.zero,
+                    )
+                  : const ButterflySwarmBackdrop(butterflyCount: 12, intensity: 0.9),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: sample ? scheme.primary : surfaces.textSecondary,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: DimensionTypography.cardTitle(fontSize: 20),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            widget.item.artist ?? 'Artist',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: surfaces.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          StreamBuilder<Duration>(
+            stream: widget.audio.positionStream,
+            builder: (context, snap) {
+              final end = _end(widget.audio.duration);
+              final spanMs = (end - _start).inMilliseconds.toDouble();
+              final live = _scrubTo ?? snap.data ?? widget.audio.position;
+              final rel = (live - _start).inMilliseconds.toDouble();
+              final value = spanMs <= 0 ? 0.0 : rel.clamp(0.0, spanMs);
+              return Column(
+                children: [
+                  Slider(
+                    min: 0,
+                    max: spanMs <= 0 ? 1 : spanMs,
+                    value: spanMs <= 0 ? 0 : value,
+                    onChanged: spanMs <= 0
+                        ? null
+                        : (v) => setState(
+                            () => _scrubTo = _start + Duration(milliseconds: v.round()),
+                          ),
+                    onChangeEnd: spanMs <= 0
+                        ? null
+                        : (v) async {
+                            final target = clampSampleSeek(
+                              target: _start + Duration(milliseconds: v.round()),
+                              window: _window ??
+                                  SampleWindow(start: Duration.zero, end: end),
+                              fileDuration: widget.audio.duration,
+                            );
+                            await widget.audio.seek(target);
+                            if (mounted) setState(() => _scrubTo = null);
+                          },
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _format(Duration(milliseconds: value.round())),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: surfaces.textMuted,
+                        ),
+                      ),
+                      Text(
+                        _format(end - _start),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: surfaces.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Back 10 seconds',
+                onPressed: () => _seekBy(const Duration(seconds: -10)),
+                icon: const Icon(Icons.replay_10),
+              ),
+              IconButton(
+                tooltip: widget.playing ? 'Pause' : 'Play',
+                onPressed: widget.onPlayPause,
+                icon: Icon(
+                  widget.playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                  size: 64,
+                  color: DimensionTokens.neonCyan,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Forward 10 seconds',
+                onPressed: () => _seekBy(const Duration(seconds: 10)),
+                icon: const Icon(Icons.forward_10),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SyncedLyricsPanel(
+            songId: widget.item.id,
+            positionStream: widget.audio.positionStream,
+            currentPosition: () => widget.audio.position,
+          ),
+          if (sample) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: () => ProRadioPaywallSheet.show(
+                context,
+                title: 'Play the full song',
+                description:
+                    'This is a 30-second sample. Pro-Radio plays the full song and lets you skip around it.',
+              ),
+              child: const Text('Get Pro-Radio'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
