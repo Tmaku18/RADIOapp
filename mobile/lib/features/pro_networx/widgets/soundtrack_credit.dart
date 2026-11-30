@@ -105,7 +105,17 @@ class _FeedSoundtrackPlayerState extends State<FeedSoundtrackPlayer> {
     unawaited(_prepare());
   }
 
-  void _onMute() => unawaited(_sync());
+  void _onMute() {
+    final silent =
+        !widget.active || (widget.obeyReelMute && ReelSound.muted.value);
+    if (silent) {
+      unawaited(_player.pause());
+      _releaseRadio();
+    } else if (_ready) {
+      _holdRadio();
+    }
+    unawaited(_sync());
+  }
 
   @override
   void didUpdateWidget(covariant FeedSoundtrackPlayer oldWidget) {

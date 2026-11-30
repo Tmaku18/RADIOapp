@@ -10,7 +10,9 @@ import '../../core/brand/brand_assets.dart';
 import '../../core/models/pro_networx_models.dart';
 import '../../core/navigation/home_tab_intent.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/audio_player_service.dart';
 import '../../core/services/pro_networx_service.dart';
+import 'widgets/reel_media.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../core/utils/image_crop_picker.dart';
 import 'widgets/post_soundtrack_sheet.dart';
@@ -56,6 +58,38 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
   String? _error;
   int _sentBytes = 0;
   int _totalBytes = 0;
+  bool _heldRadio = false;
+  bool _mutedFeedForComposer = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _silenceWhileComposing();
+  }
+
+  /// The feed stays mounted under this screen. Mute it, and hold the radio
+  /// quiet, so neither keeps playing while a post is being made.
+  void _silenceWhileComposing() {
+    if (AudioPlayerService.isReady) {
+      AudioPlayerService.handler.holdForExternalAudio();
+      _heldRadio = true;
+    }
+    if (!ReelSound.muted.value) {
+      _mutedFeedForComposer = true;
+      ReelSound.muted.value = true;
+    }
+  }
+
+  void _restorePlayback() {
+    if (_mutedFeedForComposer) {
+      _mutedFeedForComposer = false;
+      ReelSound.muted.value = false;
+    }
+    if (_heldRadio && AudioPlayerService.isReady) {
+      _heldRadio = false;
+      AudioPlayerService.handler.releaseExternalAudio();
+    }
+  }
 
   bool get _isAudio => _kind == FeedMediaKind.audio;
 
@@ -73,6 +107,7 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
 
   @override
   void dispose() {
+    _restorePlayback();
     _captionCtrl.dispose();
     super.dispose();
   }

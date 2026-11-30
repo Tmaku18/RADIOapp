@@ -150,7 +150,31 @@ class _ReelVideoState extends State<ReelVideo> {
     super.dispose();
   }
 
-  void _onSoundChanged() => unawaited(_sync());
+  void _onSoundChanged() {
+    // Hold or release before any await so a screen that mutes the feed can
+    // keep the radio quiet without a gap where the station starts again.
+    _applySoundNow();
+    unawaited(_sync());
+  }
+
+  bool get _wantsAudible =>
+      _ready &&
+      widget.active &&
+      !widget.paused &&
+      _tabVisible &&
+      !widget.forceSilent &&
+      !ReelSound.muted.value;
+
+  void _applySoundNow() {
+    final audible = _wantsAudible;
+    final c = _controller;
+    if (!audible && c != null && c.value.isInitialized) {
+      unawaited(c.setVolume(0));
+      if (c.value.isPlaying) unawaited(c.pause());
+    }
+    if (!AudioPlayerService.isReady) return;
+    _syncRadio(audible: audible);
+  }
 
   /// The listener started the radio. Silence this clip without releasing the
   /// hold — the handler already cleared every hold.
@@ -398,7 +422,20 @@ class _ReelAudioState extends State<ReelAudio> {
     super.dispose();
   }
 
-  void _onSoundChanged() => unawaited(_sync());
+  void _onSoundChanged() {
+    final audible =
+        widget.active &&
+        !widget.paused &&
+        _tabVisible &&
+        !ReelSound.muted.value &&
+        _player != null;
+    if (!audible) {
+      final player = _player;
+      if (player != null) unawaited(player.pause());
+    }
+    if (AudioPlayerService.isReady) _syncRadio(audible: audible);
+    unawaited(_sync());
+  }
 
   /// The listener started the radio. Stop this clip without releasing the
   /// hold — the handler already cleared every hold.
