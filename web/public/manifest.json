@@ -1,7 +1,7 @@
 {
-  "name": "RadioApp",
-  "short_name": "RadioApp",
-  "description": "Underground music radio with live chat, voting, and artist promotion.",
+  "name": "NETWORX Radio",
+  "short_name": "NETWORX",
+  "description": "NETWORX is a music discovery platform for independent artists and listeners. Everyone on a station hears the same song at the same time. Vote on what plays, hear a sample, and buy the song if you want it.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#05070d",

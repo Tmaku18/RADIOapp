@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { SharedStationLanding } from '@/components/marketing/SharedStationLanding';
 import { stationDisplayName } from '@/lib/radio-share';
+import { SHARE_BRIEF } from '@/lib/share-brief';
 
 export async function generateMetadata({
   params,
@@ -9,9 +10,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { stationId } = await params;
   const name = stationDisplayName(stationId);
+  const title = `${name} on NETWORX Radio`;
+  const description = `Listen to ${name} on NETWORX Radio. ${SHARE_BRIEF}`;
   return {
-    title: `${name} on NetworX Radio`,
-    description: `Listen to ${name}. Opens in the app, or downloads it if you don't have it yet.`,
+    title,
+    description,
+    openGraph: { title, description },
+    twitter: { card: 'summary_large_image', title, description },
   };
 }
 

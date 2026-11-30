@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../brand/share_brief.dart';
 import '../radio/station_catalog.dart';
 import 'instagram_share_card.dart';
 
@@ -30,7 +31,10 @@ class RadioShare {
     required String name,
   }) {
     final who = name.trim().isEmpty ? 'This Pro' : name.trim();
-    return '$who is on Pro-Networx.\n${proProfileLink(userId)}';
+    return ShareBrief.message(
+      lead: '$who is on Pro-Networx.',
+      url: proProfileLink(userId),
+    );
   }
 
   static String artistLink(String artistId, {String? songId}) {
@@ -48,8 +52,10 @@ class RadioShare {
   }
 
   static String stationMessage(String stationId) {
-    return '${stationLead(stationId)}\n${stationLink(stationId)}\n\n'
-        "If you don't have the app yet, this link takes you to download it.";
+    return ShareBrief.message(
+      lead: stationLead(stationId),
+      url: stationLink(stationId),
+    );
   }
 
   static String artistLead({
@@ -69,8 +75,10 @@ class RadioShare {
     String? songTitle,
     String? songId,
   }) {
-    return '${artistLead(artistName: artistName, songTitle: songTitle)}\n'
-        '${artistLink(artistId, songId: songId)}';
+    return ShareBrief.message(
+      lead: artistLead(artistName: artistName, songTitle: songTitle),
+      url: artistLink(artistId, songId: songId),
+    );
   }
 
   static Future<void> shareStation(

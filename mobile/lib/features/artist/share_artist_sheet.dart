@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/auth/auth_service.dart';
+import '../../core/brand/share_brief.dart';
 import '../../core/models/messages_models.dart';
 import '../../core/models/studio_models.dart';
 import '../../core/services/messages_service.dart';
@@ -22,7 +23,10 @@ Future<void> showShareArtistSheet(
   // to Open Page") while still deep-linking into the installed app from web.
   final id = Uri.encodeComponent(artistId.trim());
   final text = shareText ??
-      '$name is on NETWORX Radio.\nhttps://www.networxradio.com/open/artists/$id';
+      ShareBrief.message(
+        lead: '$name is on NETWORX Radio.',
+        url: 'https://www.networxradio.com/open/artists/$id',
+      );
   final action = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,

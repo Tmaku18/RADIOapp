@@ -47,8 +47,10 @@ describe('EmailService', () => {
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'artist@example.com',
-        subject: 'NETWORX Radio is in beta — join TestFlight',
-        text: expect.stringContaining('https://testflight.apple.com/join/Pxbsqkww'),
+        subject: 'What NETWORX Radio is — join the TestFlight beta',
+        text: expect.stringMatching(
+          /music discovery platform[\s\S]*https:\/\/testflight\.apple\.com\/join\/Pxbsqkww/,
+        ),
         html: expect.stringContaining('https://testflight.apple.com/join/Pxbsqkww'),
       }),
     );

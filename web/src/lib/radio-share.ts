@@ -1,4 +1,5 @@
 import { getStationById } from '@/data/station-map';
+import { shareMessage } from '@/lib/share-brief';
 
 const SITE_ORIGIN = 'https://www.networxradio.com';
 
@@ -35,7 +36,7 @@ export function stationShareLead(stationId: string): string {
 }
 
 export function stationShareText(stationId: string): string {
-  return `${stationShareLead(stationId)}\n${stationShareUrl(stationId)}\n\nIf you don't have the app yet, this link takes you to download it.`;
+  return shareMessage(stationShareLead(stationId), stationShareUrl(stationId));
 }
 
 export function artistShareLead(input: {
@@ -55,8 +56,10 @@ export function artistShareText(input: {
   songTitle?: string | null;
   songId?: string | null;
 }): string {
-  const lead = artistShareLead(input);
-  return `${lead}\n${artistShareUrl(input.artistId, input.songId)}`;
+  return shareMessage(
+    artistShareLead(input),
+    artistShareUrl(input.artistId, input.songId),
+  );
 }
 
 export function proProfileShareUrl(userId: string): string {
@@ -65,7 +68,10 @@ export function proProfileShareUrl(userId: string): string {
 
 export function proProfileShareText(input: { name: string; userId: string }): string {
   const name = input.name.trim() || 'This Pro';
-  return `${name} is on Pro-Networx.\n${proProfileShareUrl(input.userId)}`;
+  return shareMessage(
+    `${name} is on Pro-Networx.`,
+    proProfileShareUrl(input.userId),
+  );
 }
 
 export async function shareLink(text: string, url: string): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {

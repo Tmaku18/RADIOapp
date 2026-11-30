@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/brand/share_brief.dart';
 import '../../core/services/audio_player_service.dart';
 import '../../core/services/growth_service.dart';
 import '../../widgets/shared/media_widgets.dart';
@@ -74,7 +75,8 @@ class _ListeningToolsScreenState extends State<ListeningToolsScreen> {
     final link = songId == null || songId.isEmpty
         ? 'https://www.networxradio.com'
         : 'https://www.networxradio.com/song/$songId';
-    await Share.share('$title${artist.isEmpty ? '' : ' — $artist'}\n$link');
+    final who = artist.isEmpty ? title : '$title — $artist';
+    await Share.share(ShareBrief.message(lead: who, url: link));
   }
 
   @override

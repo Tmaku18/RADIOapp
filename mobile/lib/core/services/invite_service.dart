@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../brand/share_brief.dart';
 import '../env.dart';
 
 /// Builds and sends the "come try NETWORX Radio" invite a listener hands to a
@@ -14,10 +15,9 @@ import '../env.dart';
 class InviteService {
   InviteService._();
 
-  /// Replace with the live App Store product URL via INVITE_URL_IOS after the
-  /// listing is approved. Search is a safe public default until then.
+  /// The public TestFlight link until INVITE_URL_IOS is the live App Store URL.
   static const String _defaultAppStoreUrl =
-      'https://apps.apple.com/us/search?term=Networx%20Radio';
+      'https://testflight.apple.com/join/Pxbsqkww';
 
   static const String _defaultPlayStoreUrl =
       'https://play.google.com/store/apps/details?id=com.tmaktechnologies.networxradio';
@@ -34,17 +34,14 @@ class InviteService {
   /// explanation most app links do not.
   static bool get isBetaInvite => inviteLink.contains('testflight.apple.com');
 
-  static const String emailSubject = 'Come listen with me on NETWORX Radio';
+  static const String emailSubject = 'What NETWORX Radio is';
 
   /// The message body, ready to drop into a text, an email, or the share sheet.
   static String get inviteMessage {
-    final beta = isBetaInvite
-        ? "\n\nIt's an Apple TestFlight beta, so install TestFlight first and "
-              'the link will do the rest.'
-        : '';
-    return 'I\'ve been listening to NETWORX Radio — independent artists on '
-        'live radio stations, and you can vote on what stays in rotation.\n\n'
-        '$inviteLink$beta';
+    return ShareBrief.message(
+      lead: "I've been listening to NETWORX Radio.",
+      url: inviteLink,
+    );
   }
 
   /// Opens the OS share sheet, which covers Messages, Mail, WhatsApp, AirDrop

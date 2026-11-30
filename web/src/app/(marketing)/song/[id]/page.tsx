@@ -3,10 +3,16 @@ import { ButterflyPattern } from '@/components/marketing/ButterflyPattern';
 import { OpenInAppBanner } from '@/components/marketing/OpenInAppBanner';
 import { ANDROID_APP_URL, IOS_APP_URL, iosInstallLabel } from '@/lib/app-install';
 import { appCustomSchemeUrl } from '@/lib/app-links';
+import { SHARE_BRIEF } from '@/lib/share-brief';
+
+const title = 'A song on NETWORX Radio';
+const description = SHARE_BRIEF;
 
 export const metadata: Metadata = {
-  title: 'Listen on NetworX Radio',
-  description: 'Open this song in the NetworX Radio app.',
+  title,
+  description,
+  openGraph: { title, description },
+  twitter: { card: 'summary_large_image', title, description },
 };
 
 export default async function SharedSongPage({

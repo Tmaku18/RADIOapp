@@ -8,10 +8,10 @@ import { Toaster } from '@/components/ui/sonner';
 import { PlaybackLayout } from '@/components/playback';
 import { getSiteUrl } from '@/lib/site-url';
 import { NETWORX_APP_ICON, NETWORX_OG_IMAGE } from '@/lib/brand-assets';
+import { SHARE_BRIEF } from '@/lib/share-brief';
 
-const APP_NAME = 'Networx';
-const APP_DESCRIPTION =
-  "Discover underground artists and promote your music on Networx. Artists upload and pay for airplay while Prospectors tune into continuous curated music.";
+const APP_NAME = 'NETWORX Radio';
+const APP_DESCRIPTION = SHARE_BRIEF;
 const SITE_URL = getSiteUrl();
 
 const inter = Inter({
@@ -63,7 +63,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   applicationName: APP_NAME,
-  title: 'Networx - Underground Music Radio',
+  title: 'NETWORX Radio — The Butterfly Effect',
   description: APP_DESCRIPTION,
   keywords: ['radio', 'music', 'underground', 'artists', 'streaming', 'promotion', 'networx'],
   manifest: '/manifest.json',
@@ -80,7 +80,7 @@ export const metadata: Metadata = {
     title: APP_NAME,
   },
   openGraph: {
-    title: 'Networx - Underground Music Radio',
+    title: 'NETWORX Radio — The Butterfly Effect',
     description: APP_DESCRIPTION,
     type: 'website',
     url: SITE_URL,
@@ -97,7 +97,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Networx - Underground Music Radio',
+    title: 'NETWORX Radio — The Butterfly Effect',
     description: APP_DESCRIPTION,
     images: [
       {

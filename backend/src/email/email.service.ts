@@ -245,24 +245,26 @@ export class EmailService {
     const link = TESTFLIGHT_PUBLIC_URL;
     return this.send({
       to,
-      subject: 'NETWORX Radio is in beta — join TestFlight',
+      subject: 'What NETWORX Radio is — join the TestFlight beta',
       html: `
-        <h2>NETWORX Radio is in beta</h2>
+        <h2>NETWORX Radio</h2>
         <p>Hi ${name},</p>
-        <p>The NETWORX Radio iPhone app is in TestFlight beta. Join, upload your songs, and send us feedback so we can make the station better with you.</p>
+        <p>NETWORX is a music discovery platform for independent artists and listeners. Everyone on a station hears the same song at the same time. Vote on what plays, hear a sample, and buy the song if you want it. Pro-Networx is where creatives list their work.</p>
+        <p>The iPhone app is in TestFlight beta. Join, listen, upload songs you have the rights to, and tell us what should change.</p>
         <p><a href="${link}">Join the TestFlight beta</a></p>
-        <p>Install Apple’s <strong>TestFlight</strong> app first, then tap the link.</p>
-        <p>You can also upload songs on the web at <a href="https://www.networxradio.com">networxradio.com</a>.</p>
+        <p>Install the <strong>TestFlight</strong> app first, then tap the link.</p>
+        <p>You can also listen and upload on the web at <a href="https://www.networxradio.com">networxradio.com</a>.</p>
         <p>Reply to this email or write <a href="mailto:support@networxradio.com">support@networxradio.com</a> with what works, what’s broken, and what you want next.</p>
         <br>
         <p>— The NETWORX Team</p>
       `,
       text:
         `Hi ${rawName},\n\n` +
-        `NETWORX Radio is in TestFlight beta. Join, upload your songs, and send us feedback.\n\n` +
+        `NETWORX is a music discovery platform for independent artists and listeners. Everyone on a station hears the same song at the same time. Vote on what plays, hear a sample, and buy the song if you want it. Pro-Networx is where creatives list their work.\n\n` +
+        `The iPhone app is in TestFlight beta. Join, listen, upload songs you have the rights to, and tell us what should change.\n\n` +
         `${link}\n\n` +
-        `Install Apple’s TestFlight app first, then open the link.\n` +
-        `You can also upload songs at https://www.networxradio.com\n\n` +
+        `Install the TestFlight app first, then open the link.\n` +
+        `You can also listen and upload at https://www.networxradio.com\n\n` +
         `Reply to this email or write support@networxradio.com with feedback.\n\n` +
         `— The NETWORX Team`,
     });

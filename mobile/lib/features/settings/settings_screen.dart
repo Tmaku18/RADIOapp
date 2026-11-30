@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:provider/provider.dart';
+import '../../core/brand/share_brief.dart';
 import '../../core/services/notification_settings_service.dart';
 import '../../core/services/growth_service.dart';
 import '../../core/services/push_notification_service.dart';
@@ -336,7 +337,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final code = profile['code']?.toString() ?? '';
       if (!mounted || code.isEmpty) return;
       await Share.share(
-        'Join me on NetworX Radio. Use my code $code when you sign up. https://www.networxradio.com',
+        ShareBrief.message(
+          lead: 'Join me on NETWORX Radio. Use my code $code when you sign up.',
+          url: 'https://www.networxradio.com',
+        ),
       );
     } catch (e) {
       if (!mounted) return;
