@@ -28,7 +28,7 @@ export default function ProhibitedContentPage() {
           items={[
             'Content promoting violence, terrorism, criminal activity, or exploitation.',
             'Hate speech or harassment targeting protected groups.',
-            'Non-consensual sexual content or sexual content involving minors.',
+            'Pornography, explicit nudity, sexual services, non-consensual sexual content, or any sexual content involving a minor. Suspected child sexual abuse material is removed and reported to NCMEC and law enforcement.',
             'Threats, doxxing, extortion, blackmail, or stalking.',
             'Fraud, scams, phishing, malware, spyware, or credential theft.',
             'Illegal weapons, illegal drugs, stolen goods, or regulated services not permitted by platform policy.',

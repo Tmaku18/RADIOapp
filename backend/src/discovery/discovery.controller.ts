@@ -29,6 +29,8 @@ import type { FirebaseUser } from '../auth/decorators/user.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { getSupabaseClient } from '../config/supabase.config';
+import { storageKeyFromUrl } from '../common/media-store';
+import { ImageModerationService } from '../moderation/image-moderation.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { DurationService } from '../uploads/duration.service';
 import { ProNetworkSubscriptionService } from '../pro-network-subscription/pro-network-subscription.service';
@@ -71,6 +73,29 @@ export class DiscoveryController {
    * Cover art for audio posts published without a picture. Stored on the row so
    * every grid/tile surface keeps rendering artwork without special-casing.
    */
+  /**
+   * Reject a video that SafeSearch flags, and delete the stored object so it
+   * never stays in the bucket after a refused publish.
+   */
+  private async screenFeedVideo(
+    url: string,
+    objectPath: string | null,
+    durationSeconds: number | null,
+  ): Promise<void> {
+    try {
+      await this.imageModeration.assertVideoUrlAllowed(
+        url,
+        'Video',
+        durationSeconds,
+      );
+    } catch (error) {
+      if (error instanceof BadRequestException && objectPath) {
+        await this.uploads.removeFeedObject(objectPath);
+      }
+      throw error;
+    }
+  }
+
   private readonly fallbackAudioCoverUrl =
     process.env.WEB_APP_URL?.replace(/\/$/, '') ??
     'https://www.networxradio.com';
@@ -80,6 +105,7 @@ export class DiscoveryController {
     private readonly uploads: UploadsService,
     private readonly durationService: DurationService,
     private readonly proNetworkSubscription: ProNetworkSubscriptionService,
+    private readonly imageModeration: ImageModerationService,
   ) {}
 
   /** Discoverable people with city/ZIP for map pins + directory lists. */
@@ -686,6 +712,7 @@ export class DiscoveryController {
         ? 'video'
         : 'image';
 
+    let durationSeconds: number | null = null;
     if (mediaType === 'video' || mediaType === 'audio') {
       // Camera / mirrored exports often lack parseable duration metadata.
       // Never treat "unknown" as over the cap — that rejects valid short takes.
@@ -693,7 +720,7 @@ export class DiscoveryController {
         mediaType === 'audio'
           ? this.maxFeedAudioDurationSeconds
           : this.maxFeedVideoDurationSeconds;
-      const durationSeconds = await this.durationService.extractDurationOrNull(
+      durationSeconds = await this.durationService.extractDurationOrNull(
         file.buffer,
         file.mimetype,
       );
@@ -709,6 +736,15 @@ export class DiscoveryController {
 
     const userId = await this.getUserId(user.uid);
     const uploadedUrl = await this.uploads.uploadFeedPostMedia(file, userId);
+
+    if (mediaType === 'video') {
+      const objectPath = storageKeyFromUrl(uploadedUrl, 'feed');
+      await this.screenFeedVideo(
+        uploadedUrl,
+        objectPath,
+        durationSeconds,
+      );
+    }
 
     const extras = await this.feedExtras(userId, body, mediaType);
     if (mediaType !== 'audio') {
@@ -832,6 +868,7 @@ export class DiscoveryController {
     const extras = await this.feedExtras(userId, body, mediaType);
 
     if (mediaType === 'video') {
+      await this.screenFeedVideo(mediaUrl, path, durationSeconds);
       return this.discovery.createFeedPost({
         authorUserId: userId,
         imageUrl: mediaUrl,

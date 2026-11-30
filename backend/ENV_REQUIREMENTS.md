@@ -122,7 +122,8 @@ Product catalog defaults ship in code (`src/payments/iap-product-catalog.ts`). O
 |----------|---------|
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_STT_MODEL_ID` | Synced lyrics alignment + transcription (`scribe_v1` default model) |
 | `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, `ACRCLOUD_ACCESS_SECRET`, `COPYRIGHT_MATCH_THRESHOLD` | Copyright detection |
-| `GOOGLE_VISION_API_KEY` | Image moderation |
+| `GOOGLE_VISION_API_KEY` | Image and video-frame moderation |
+| `FEED_REPORT_HIDE_THRESHOLD` | Distinct reports before a feed post is hidden (default 3) |
 | `EMAIL_PROVIDER` (`sendgrid` / `resend`; default logs to console), `EMAIL_FROM`, `SENDGRID_API_KEY`, `RESEND_API_KEY` | Email |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_STREAM_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`), `CLOUDFLARE_STREAM_CUSTOMER_CODE`, `CLOUDFLARE_STREAM_CUSTOMER_SUBDOMAIN`, `CLOUDFLARE_STREAM_WEBHOOK_SECRET` | Live streaming |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BASE_URL`, `R2_BUCKET_PUBLIC`, `R2_BUCKET_SONGS`, `R2_BUCKET_ARTWORK`, `R2_BUCKET_AVATARS`, `R2_BUCKET_FEED` | Mirror new media to Cloudflare R2 |

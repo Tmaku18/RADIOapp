@@ -52,7 +52,23 @@ export default function TermsPage() {
         </P>
         <P>
           You are solely responsible for making sure you have the rights needed to upload and use your
-          User Content.
+          User Content. You grant NETWORX a worldwide, non-exclusive license to host, store, reproduce,
+          display, transcode, and moderate that content for as long as it remains on the platform.
+          NETWORX may remove or hide User Content that breaks these Terms or the law, including after
+          user reports, without notice.
+        </P>
+        <P>
+          You must be 18 or older to post. Sexual content, pornography, and any sexual content involving
+          a minor are prohibited. If we believe content involves a minor, we remove it and may report it
+          to the National Center for Missing and Exploited Children and law enforcement.
+        </P>
+        <P>
+          If your post is hidden or removed and you think that was a mistake, email{' '}
+          <a className="text-primary hover:underline" href="mailto:legal@networxradio.com">
+            legal@networxradio.com
+          </a>{' '}
+          with the post and why it should be restored. We review appeals and may restore content that
+          does not violate these Terms.
         </P>
       </LegalSection>
 

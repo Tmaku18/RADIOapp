@@ -45,6 +45,7 @@ interface PostReportItem {
     username: string | null;
   };
   reportCount: number;
+  moderationStatus?: string;
   reports: Array<{
     reason: string;
     createdAt: string;
@@ -107,6 +108,7 @@ export default function AdminReportsPage() {
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
+  const [postFilter, setPostFilter] = useState<'all' | 'hidden'>('all');
 
   const loadPosts = async () => {
     const res = await adminApi.getPostReports();
@@ -265,6 +267,22 @@ export default function AdminReportsPage() {
               </div>
             ) : (
               <ScrollArea className="w-full">
+                <div className="flex gap-2 px-4 pt-4">
+                  <Button
+                    size="sm"
+                    variant={postFilter === 'all' ? 'default' : 'outline'}
+                    onClick={() => setPostFilter('all')}
+                  >
+                    All reported
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={postFilter === 'hidden' ? 'default' : 'outline'}
+                    onClick={() => setPostFilter('hidden')}
+                  >
+                    Hidden for review
+                  </Button>
+                </div>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -275,7 +293,13 @@ export default function AdminReportsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {postItems.map((row) => (
+                    {postItems
+                      .filter((row) =>
+                        postFilter === 'hidden'
+                          ? row.moderationStatus === 'hidden_review'
+                          : true,
+                      )
+                      .map((row) => (
                       <Collapsible
                         key={row.postId}
                         open={expandedPostId === row.postId}
@@ -319,6 +343,11 @@ export default function AdminReportsPage() {
                               <p className="text-xs text-muted-foreground mt-0.5">
                                 Posted {formatDate(row.createdAt)}
                               </p>
+                              {row.moderationStatus === 'hidden_review' && (
+                                <Badge variant="secondary" className="mt-1">
+                                  Hidden for review
+                                </Badge>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell className="text-center">
@@ -330,14 +359,37 @@ export default function AdminReportsPage() {
                             </CollapsibleTrigger>
                           </TableCell>
                           <TableCell>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              disabled={deletingPostId === row.postId}
-                              onClick={() => setConfirmDeletePostId(row.postId)}
-                            >
-                              {deletingPostId === row.postId ? '…' : 'Delete post'}
-                            </Button>
+                            <div className="flex flex-col gap-2">
+                              {row.moderationStatus === 'hidden_review' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    void adminApi
+                                      .restoreDiscoverFeedPost(row.postId)
+                                      .then(() => {
+                                        setPostItems((prev) =>
+                                          prev.map((item) =>
+                                            item.postId === row.postId
+                                              ? { ...item, moderationStatus: 'visible' }
+                                              : item,
+                                          ),
+                                        );
+                                      });
+                                  }}
+                                >
+                                  Restore
+                                </Button>
+                              )}
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                disabled={deletingPostId === row.postId}
+                                onClick={() => setConfirmDeletePostId(row.postId)}
+                              >
+                                {deletingPostId === row.postId ? '…' : 'Delete post'}
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                         <CollapsibleContent asChild>

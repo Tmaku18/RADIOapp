@@ -2424,6 +2424,8 @@ export const adminApi = {
   removeFromFeed: (contentId: string) => api.patch(`/admin/feed-media/${contentId}/remove`),
   deleteFeedMedia: (contentId: string) => api.delete(`/admin/feed-media/${contentId}`),
   getPostReports: () => api.get('/admin/reports/posts'),
+  restoreDiscoverFeedPost: (postId: string) =>
+    api.post(`/admin/reports/posts/${postId}/restore`),
   getContentReports: () => api.get('/admin/reports/content'),
   removeReportedContent: (reportId: string) =>
     api.post(`/admin/reports/content/${reportId}/remove`),

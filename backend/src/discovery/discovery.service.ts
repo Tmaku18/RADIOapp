@@ -24,6 +24,7 @@ import { clampFullSongWindow } from './soundtrack-window';
 import { UsersService } from '../users/users.service';
 import { isActionFlood } from '../common/vote-integrity';
 import { PushNotificationService } from '../push-notifications/push-notification.service';
+import { feedPostIsPublic, shouldAutoHide } from '../moderation/feed-moderation';
 
 export type DiscoveryPeopleSort = 'popularity' | 'songs' | 'recent';
 
@@ -1538,6 +1539,7 @@ export class DiscoveryService {
         users!author_user_id(display_name, username, avatar_url, headline)
       `,
       )
+      .eq('moderation_status', 'visible')
       .order('created_at', { ascending: false })
       .limit(limit + 1);
 
@@ -1611,6 +1613,7 @@ export class DiscoveryService {
         users!author_user_id(display_name, username, avatar_url, headline)
       `,
       )
+      .eq('moderation_status', 'visible')
       .order('created_at', { ascending: false })
       .limit(400);
 
@@ -1665,6 +1668,7 @@ export class DiscoveryService {
         audio_url,
         caption,
         created_at,
+        moderation_status,
         users!author_user_id(display_name, username, avatar_url, headline)
       `,
       )
@@ -1672,6 +1676,16 @@ export class DiscoveryService {
       .maybeSingle();
     if (error) throw new Error(`Failed to load post: ${error.message}`);
     if (!data) return null;
+    const row = data as { moderation_status?: string; author_user_id?: string };
+    if (
+      !feedPostIsPublic(
+        row.moderation_status,
+        String(row.author_user_id ?? ''),
+        viewerUserId,
+      )
+    ) {
+      return null;
+    }
     const hydrated = await this.filterBlockedPosts(
       await this.hydrateFeedPosts([data], viewerUserId ?? null),
       viewerUserId ?? null,
@@ -1829,7 +1843,45 @@ export class DiscoveryService {
       },
       { onConflict: 'reporter_user_id,target_type,target_id' },
     );
+    await this.hidePostIfReportedEnough(postId, String(post.author_user_id));
     return { reported: true };
+  }
+
+  /** Pull the post from public feeds once enough different people report it. */
+  private async hidePostIfReportedEnough(
+    postId: string,
+    authorUserId: string,
+  ): Promise<void> {
+    const threshold = Number(process.env.FEED_REPORT_HIDE_THRESHOLD ?? 3);
+    const supabase = getSupabaseClient();
+    const { count, error } = await supabase
+      .from('discover_feed_post_reports')
+      .select('user_id', { count: 'exact', head: true })
+      .eq('post_id', postId);
+    if (error || !shouldAutoHide(count ?? 0, threshold)) return;
+    const hiddenAt = new Date().toISOString();
+    const { data: hidden, error: hideError } = await supabase
+      .from('discover_feed_posts')
+      .update({ moderation_status: 'hidden_review', hidden_at: hiddenAt })
+      .eq('id', postId)
+      .eq('moderation_status', 'visible')
+      .select('id')
+      .maybeSingle();
+    if (hideError || !hidden) return;
+    const { error: notifyError } = await supabase.from('notifications').insert({
+      user_id: authorUserId,
+      type: 'feed_post_under_review',
+      title: 'Your post is under review',
+      message:
+        'People reported this post, so it is hidden from the feed until we review it.',
+      metadata: { postId },
+      read: false,
+    });
+    if (notifyError) {
+      this.logger.warn(
+        `Could not notify ${authorUserId} about post ${postId}: ${notifyError.message}`,
+      );
+    }
   }
 
   /**
@@ -1861,6 +1913,10 @@ export class DiscoveryService {
       .eq('author_user_id', params.authorUserId)
       .order('created_at', { ascending: false })
       .limit(limit + 1);
+    query =
+      params.viewerUserId && params.viewerUserId === params.authorUserId
+        ? query.neq('moderation_status', 'removed')
+        : query.eq('moderation_status', 'visible');
 
     if (params.cursor) {
       query = query.lt('created_at', params.cursor);
@@ -1909,10 +1965,18 @@ export class DiscoveryService {
 
     const { data: post, error: postError } = await supabase
       .from('discover_feed_posts')
-      .select('id, author_user_id')
+      .select('id, author_user_id, moderation_status')
       .eq('id', postId)
       .maybeSingle();
-    if (postError || !post) {
+    if (
+      postError ||
+      !post ||
+      !feedPostIsPublic(
+        (post as { moderation_status?: string }).moderation_status,
+        String(post.author_user_id ?? ''),
+        viewerUserId,
+      )
+    ) {
       throw new Error(`Failed to like post: post not found`);
     }
 
@@ -2130,6 +2194,7 @@ export class DiscoveryService {
           `,
         )
         .ilike('caption', ilike)
+        .eq('moderation_status', 'visible')
         .order('created_at', { ascending: false })
         .limit(20),
     ]);
@@ -2180,6 +2245,7 @@ export class DiscoveryService {
           users!author_user_id(display_name, username, avatar_url, headline)
         `,
       )
+      .eq('moderation_status', 'visible')
       .gte('created_at', sinceCutoff)
       .order('created_at', { ascending: false })
       .limit(Math.max(limit * 3, 60));
@@ -2253,6 +2319,7 @@ export class DiscoveryService {
           users!author_user_id(display_name, username, avatar_url, headline)
         `,
       )
+      .eq('moderation_status', 'visible')
       .gte('created_at', sinceCutoff)
       .order('created_at', { ascending: false })
       .limit(600);
@@ -2285,6 +2352,7 @@ export class DiscoveryService {
         `,
           )
           .eq('id', params.anchorPostId)
+          .eq('moderation_status', 'visible')
           .maybeSingle();
         if (anchor) {
           const authorId = (anchor as { author_user_id?: string }).author_user_id;
@@ -2303,6 +2371,7 @@ export class DiscoveryService {
         `,
                 )
                 .eq('author_user_id', authorId)
+                .eq('moderation_status', 'visible')
                 .order('created_at', { ascending: false })
                 .limit(60)
             : { data: null };
@@ -2337,6 +2406,7 @@ export class DiscoveryService {
         `,
         )
         .eq('author_user_id', lockedAuthorId)
+        .eq('moderation_status', 'visible')
         .order('created_at', { ascending: false })
         .limit(60);
       ranked = (authorRows ?? []) as any[];
@@ -2671,7 +2741,8 @@ export class DiscoveryService {
         users!author_user_id(display_name, username, avatar_url, headline)
       `,
       )
-      .in('id', ids);
+      .in('id', ids)
+      .eq('moderation_status', 'visible');
     if (postError || !rows?.length) return { items: [], nextCursor: null };
     const order = new Map(ids.map((id, index) => [id, index]));
     const sorted = [...rows].sort(
@@ -2928,6 +2999,7 @@ export class DiscoveryService {
           audio_url,
           caption,
           created_at,
+          moderation_status,
           users!author_user_id(display_name, username, avatar_url, headline)
         )
       `,
@@ -2948,7 +3020,15 @@ export class DiscoveryService {
 
     const postRows = slice
       .map((r) => r.discover_feed_posts)
-      .filter(Boolean) as any[];
+      .filter(
+        (post) =>
+          post &&
+          feedPostIsPublic(
+            post.moderation_status,
+            String(post.author_user_id ?? ''),
+            params.viewerUserId,
+          ),
+      ) as any[];
     const items = await this.filterBlockedPosts(
       await this.hydrateFeedPosts(postRows, params.viewerUserId),
       params.viewerUserId,
@@ -2979,6 +3059,7 @@ export class DiscoveryService {
           audio_url,
           caption,
           created_at,
+          moderation_status,
           users!author_user_id(display_name, username, avatar_url, headline)
         )
       `,
@@ -2999,7 +3080,15 @@ export class DiscoveryService {
 
     const postRows = slice
       .map((r) => r.discover_feed_posts)
-      .filter(Boolean) as any[];
+      .filter(
+        (post) =>
+          post &&
+          feedPostIsPublic(
+            post.moderation_status,
+            String(post.author_user_id ?? ''),
+            params.viewerUserId,
+          ),
+      ) as any[];
     const items = await this.filterBlockedPosts(
       await this.hydrateFeedPosts(postRows, params.viewerUserId),
       params.viewerUserId,
@@ -3035,6 +3124,7 @@ export class DiscoveryService {
       `,
       )
       .eq('id', postId)
+      .eq('moderation_status', 'visible')
       .maybeSingle();
     if (error || !data) return null;
     const r = data as any;

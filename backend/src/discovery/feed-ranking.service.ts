@@ -152,6 +152,7 @@ export class FeedRankingService {
         .from('discover_feed_posts')
         .select('author_user_id, image_url, audio_url')
         .eq('id', postId)
+        .eq('moderation_status', 'visible')
         .maybeSingle();
       const row = data as {
         author_user_id?: string;

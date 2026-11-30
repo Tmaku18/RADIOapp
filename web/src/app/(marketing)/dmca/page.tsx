@@ -57,6 +57,9 @@ export default function DmcaPage() {
           </p>
           <p>Mailing Address: available on request to the copyright agent.</p>
           <p>
+            This is the current designated agent. Send copyright notices only to this address.
+          </p>
+          <p>
             Website:{' '}
             <a className="text-primary hover:underline" href="https://www.networxradio.com/">
               https://www.networxradio.com/

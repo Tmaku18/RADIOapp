@@ -697,6 +697,11 @@ export class AdminController {
     return this.adminService.getDiscoverFeedPostReports();
   }
 
+  @Post('reports/posts/:id/restore')
+  async restoreDiscoverFeedPost(@Param('id') postId: string) {
+    return this.adminService.restoreDiscoverFeedPost(postId);
+  }
+
   @Get('reports/users')
   async getUserReports() {
     return this.adminService.getUserReports();

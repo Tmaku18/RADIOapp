@@ -40,6 +40,7 @@ describe('DiscoveryController', () => {
       uploads as any,
       durationService as any,
       proNetworkSubscription as any,
+      { assertVideoUrlAllowed: jest.fn() } as any,
     );
 
     const result = await controller.listPeopleDirectory(
@@ -68,6 +69,7 @@ describe('DiscoveryController', () => {
       uploads as any,
       durationService as any,
       proNetworkSubscription as any,
+      { assertVideoUrlAllowed: jest.fn() } as any,
     );
 
     await controller.listPeopleDirectory(
@@ -97,6 +99,7 @@ describe('DiscoveryController', () => {
       uploads as any,
       durationService as any,
       proNetworkSubscription as any,
+      { assertVideoUrlAllowed: jest.fn() } as any,
     );
 
     await expect(

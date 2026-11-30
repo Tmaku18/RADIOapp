@@ -1,5 +1,15 @@
+import { execFile } from 'child_process';
+import { existsSync } from 'fs';
+import { mkdtemp, readdir, readFile, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { promisify } from 'util';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import ffmpegStatic from 'ffmpeg-static';
+import { frameSampleSeconds } from './feed-moderation';
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Google Cloud Vision SafeSearch likelihood values, in ascending severity.
@@ -59,8 +69,9 @@ export class ImageModerationService {
 
   constructor(private readonly configService: ConfigService) {
     this.enabled =
-      (this.configService.get<string>('IMAGE_MODERATION_ENABLED') ?? 'true')
-        .toLowerCase() !== 'false';
+      (
+        this.configService.get<string>('IMAGE_MODERATION_ENABLED') ?? 'true'
+      ).toLowerCase() !== 'false';
     this.apiKey = (
       this.configService.get<string>('GOOGLE_VISION_API_KEY') || ''
     ).trim();
@@ -89,10 +100,56 @@ export class ImageModerationService {
   }
 
   /**
-   * Throws a BadRequestException when the image at a (publicly reachable)
-   * URL violates the content policy. Used for direct-to-storage uploads that
-   * only register a URL/path with the backend.
+   * Sample frames from a video URL and reject the upload when any frame
+   * matches the same SafeSearch policy as a still image. Missing ffmpeg or a
+   * Vision outage fails open, the same as a photo check.
    */
+  async assertVideoUrlAllowed(
+    url: string | null | undefined,
+    contextLabel: string,
+    durationSeconds?: number | null,
+  ): Promise<void> {
+    if (!url) return;
+    if (!this.isConfigured()) {
+      this.logSkipped(contextLabel);
+      return;
+    }
+    const bin = this.ffmpegBin();
+    if (!bin) {
+      this.logger.warn(
+        `ffmpeg is not available; skipping video check for ${contextLabel}`,
+      );
+      return;
+    }
+    const dir = await mkdtemp(join(tmpdir(), 'feed-mod-'));
+    try {
+      await this.extractFrames(bin, url, dir, durationSeconds);
+      const files = (await readdir(dir))
+        .filter((name) => name.endsWith('.jpg'))
+        .sort();
+      if (files.length === 0) {
+        this.logger.warn(
+          `No frames extracted for ${contextLabel}; allowing upload`,
+        );
+        return;
+      }
+      for (const file of files) {
+        const bytes = await readFile(join(dir, file));
+        const verdict = await this.checkImage({
+          content: bytes.toString('base64'),
+        });
+        this.assertAllowed(verdict, contextLabel);
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      this.logger.error(
+        `Video moderation failed open: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
   async assertImageUrlAllowed(
     url: string | null | undefined,
     contextLabel: string,
@@ -106,7 +163,9 @@ export class ImageModerationService {
     // size cap and works the same for any storage host.
     const bytes = await this.downloadImage(url);
     if (!bytes) return; // fail open on unreachable media
-    const verdict = await this.checkImage({ content: bytes.toString('base64') });
+    const verdict = await this.checkImage({
+      content: bytes.toString('base64'),
+    });
     this.assertAllowed(verdict, contextLabel);
   }
 
@@ -230,6 +289,67 @@ export class ImageModerationService {
         `Image download for moderation failed: ${err instanceof Error ? err.message : String(err)}`,
       );
       return null;
+    }
+  }
+
+  private ffmpegBin(): string | null {
+    const configured = (
+      this.configService.get<string>('FFMPEG_PATH') || ''
+    ).trim();
+    const system = existsSync('/usr/bin/ffmpeg')
+      ? '/usr/bin/ffmpeg'
+      : existsSync('/usr/local/bin/ffmpeg')
+        ? '/usr/local/bin/ffmpeg'
+        : '';
+    const bundled = typeof ffmpegStatic === 'string' ? ffmpegStatic : '';
+    return configured || system || bundled || null;
+  }
+
+  private async extractFrames(
+    bin: string,
+    url: string,
+    dir: string,
+    durationSeconds?: number | null,
+  ): Promise<void> {
+    const known =
+      typeof durationSeconds === 'number' &&
+      Number.isFinite(durationSeconds) &&
+      durationSeconds > 0;
+    if (!known) {
+      await execFileAsync(
+        bin,
+        [
+          '-y',
+          '-i',
+          url,
+          '-vf',
+          'fps=1/2,scale=512:-2',
+          '-frames:v',
+          '15',
+          join(dir, 'frame-%02d.jpg'),
+        ],
+        { timeout: 45_000 },
+      );
+      return;
+    }
+    const times = frameSampleSeconds(durationSeconds);
+    for (let i = 0; i < times.length; i += 1) {
+      await execFileAsync(
+        bin,
+        [
+          '-y',
+          '-ss',
+          String(times[i]),
+          '-i',
+          url,
+          '-frames:v',
+          '1',
+          '-vf',
+          'scale=512:-2',
+          join(dir, `frame-${String(i).padStart(2, '0')}.jpg`),
+        ],
+        { timeout: 20_000 },
+      );
     }
   }
 

@@ -3068,6 +3068,7 @@ export class AdminService {
         username: string | null;
       };
       reportCount: number;
+      moderationStatus: string;
       reports: Array<{
         reason: string;
         createdAt: string;
@@ -3098,7 +3099,7 @@ export class AdminService {
     const { data: posts, error: postsError } = await supabase
       .from('discover_feed_posts')
       .select(
-        'id, author_user_id, image_url, caption, created_at, users!author_user_id(display_name, username)',
+        'id, author_user_id, image_url, caption, created_at, moderation_status, users!author_user_id(display_name, username)',
       )
       .in('id', postIds);
     if (postsError) {
@@ -3120,7 +3121,11 @@ export class AdminService {
     );
     const reportsByPost = new Map<
       string,
-      Array<{ reason: string; createdAt: string; reporter: { userId: string; displayName: string | null } }>
+      Array<{
+        reason: string;
+        createdAt: string;
+        reporter: { userId: string; displayName: string | null };
+      }>
     >();
     for (const row of reportRows) {
       const postId = row.post_id as string;
@@ -3167,6 +3172,7 @@ export class AdminService {
             username: (author.username as string | null) ?? null,
           },
           reportCount: reports.length,
+          moderationStatus: String(post.moderation_status ?? 'visible'),
           reports,
         };
       })
@@ -3249,6 +3255,18 @@ export class AdminService {
     });
 
     return { items };
+  }
+
+  async restoreDiscoverFeedPost(postId: string): Promise<{ ok: true }> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('discover_feed_posts')
+      .update({ moderation_status: 'visible', hidden_at: null })
+      .eq('id', postId)
+      .select('id')
+      .maybeSingle();
+    if (error || !data) throw new NotFoundException('Post not found');
+    return { ok: true };
   }
 
   async deleteDiscoverFeedPost(postId: string, adminId: string): Promise<void> {

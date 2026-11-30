@@ -30,7 +30,8 @@ export default function CommunityGuidelinesPage() {
           items={[
             'Harassment, threats, intimidation, stalking, bullying, or targeted abuse.',
             'Hate speech, dehumanizing language, or attacks based on protected characteristics.',
-            'Sexual exploitation, coercion, non-consensual intimate content, or content involving minors.',
+            'Pornography, explicit sexual content, sexual services, non-consensual intimate content, or any sexual content involving minors.',
+            'You must be 18 or older to post. Content that sexualizes a minor is removed and reported to authorities.',
             'Fraud, scams, impersonation, fake engagement, fake reviews, or payment abuse.',
             'Uploading stolen songs, beats, samples, artwork, photos, videos, or services.',
             'Spam, bots, scraping, platform manipulation, or unauthorized automation.',

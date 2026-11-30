@@ -199,7 +199,8 @@ export class ServiceMessagesService {
         users!author_user_id(display_name, username, avatar_url)
       `,
       )
-      .in('id', ids);
+      .in('id', ids)
+      .eq('moderation_status', 'visible');
     if (error) return out;
     for (const r of (data ?? []) as any[]) {
       const u = r.users;
