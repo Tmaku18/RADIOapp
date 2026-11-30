@@ -66,10 +66,10 @@ class SocialFeedScreen extends StatefulWidget {
 class _SocialFeedScreenState extends State<SocialFeedScreen> {
   final ProNetworxService _service = ProNetworxService();
   final PageController _pageController = PageController();
+  final PageController _feedPager = PageController();
   final ScrollController _scrollController = ScrollController();
   int _page = 0;
   _FeedTab _tab = _FeedTab.reels;
-  double _tabDrag = 0;
   final List<ProFeedPost> _posts = [];
   String? _reelCursor;
   String? _photoCursor;
@@ -121,6 +121,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _pageController.dispose();
+    _feedPager.dispose();
     super.dispose();
   }
 
@@ -129,6 +130,26 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
   }
 
   void _selectTab(_FeedTab tab) {
+    final index = tab == _FeedTab.reels ? 0 : 1;
+    if (_feedPager.hasClients) {
+      final page = _feedPager.page ?? index.toDouble();
+      if ((page - index).abs() > 0.01) {
+        _feedPager.animateToPage(
+          index,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+        return;
+      }
+    }
+    _commitTab(tab);
+  }
+
+  void _onFeedPageChanged(int index) {
+    _commitTab(index == 0 ? _FeedTab.reels : _FeedTab.photos);
+  }
+
+  void _commitTab(_FeedTab tab) {
     if (_tab == tab) return;
     if (_tab == _FeedTab.reels) _logReelLeave(_page);
     setState(() => _tab = tab);
@@ -138,25 +159,6 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
       unawaited(_load());
     } else {
       unawaited(_fillIfSparse());
-    }
-  }
-
-  /// Reels sits to the left of Photos. A left swipe opens Photos; a right
-  /// swipe opens Reels. Vertical scrolling still moves through the posts.
-  void _onTabDragStart(DragStartDetails _) {
-    _tabDrag = 0;
-  }
-
-  void _onTabDragUpdate(DragUpdateDetails details) {
-    _tabDrag += details.delta.dx;
-  }
-
-  void _onTabDragEnd(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (_tab == _FeedTab.reels && (_tabDrag < -56 || velocity < -350)) {
-      _selectTab(_FeedTab.photos);
-    } else if (_tab == _FeedTab.photos && (_tabDrag > 56 || velocity > 350)) {
-      _selectTab(_FeedTab.reels);
     }
   }
 
@@ -337,33 +339,28 @@ class _SocialFeedScreenState extends State<SocialFeedScreen> {
     final reels = _tab == _FeedTab.reels;
     final top = immersive ? MediaQuery.paddingOf(context).top + 8 : 8.0;
 
-    final body = GestureDetector(
-      onHorizontalDragStart: _onTabDragStart,
-      onHorizontalDragUpdate: _onTabDragUpdate,
-      onHorizontalDragEnd: _onTabDragEnd,
-      child: IndexedStack(
-        index: reels ? 0 : 1,
-        sizing: StackFit.expand,
-        children: [
-          FeedMediaPlayback(
-            active: widget.isActive && reels,
-            child: _reelsLayout(top: top, immersive: immersive),
-          ),
-          FeedMediaPlayback(
-            active: widget.isActive && !reels,
-            child: _photosLayout(immersive: immersive),
-          ),
-        ],
-      ),
-    );
-
-    if (widget.embeddedInProShell || !reels) return body;
-
-    // Light status icons stay readable over video. Photos and other tabs
-    // keep the theme default.
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: feedSystemOverlay,
-      child: body,
+    // Reels sits to the left of Photos. The pager follows the finger, then
+    // settles. The pager stays in one place in the tree so the slide is not
+    // reset when the status-bar style changes.
+    final reelsPage = _reelsLayout(top: top, immersive: immersive);
+    return PageView(
+      controller: _feedPager,
+      onPageChanged: _onFeedPageChanged,
+      children: [
+        FeedMediaPlayback(
+          active: widget.isActive && reels,
+          child: immersive
+              ? AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: feedSystemOverlay,
+                  child: reelsPage,
+                )
+              : reelsPage,
+        ),
+        FeedMediaPlayback(
+          active: widget.isActive && !reels,
+          child: _photosLayout(immersive: immersive),
+        ),
+      ],
     );
   }
 

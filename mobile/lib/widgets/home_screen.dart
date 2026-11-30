@@ -541,11 +541,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       listenable: _feedReelsChrome,
       child: scaffold,
       builder: (context, child) {
-        final reels =
-            safeIndex == _tabFeed && !_sheetCovers && _feedReelsChrome.value;
-        if (!reels) return child!;
+        final onFeed = safeIndex == _tabFeed && !_sheetCovers;
+        // Stay wrapped for the whole Feed tab. Swapping the parent only while
+        // Reels is showing was recreating the feed and snapping the swipe.
+        if (!onFeed) return child!;
+        final lightSurface = Theme.of(context).brightness == Brightness.light;
         return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: feedSystemOverlay,
+          value: _feedReelsChrome.value
+              ? feedSystemOverlay
+              : SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: lightSurface
+                      ? Brightness.dark
+                      : Brightness.light,
+                  statusBarBrightness: lightSurface
+                      ? Brightness.light
+                      : Brightness.dark,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarIconBrightness: lightSurface
+                      ? Brightness.dark
+                      : Brightness.light,
+                  systemNavigationBarContrastEnforced: false,
+                  systemStatusBarContrastEnforced: false,
+                ),
           child: child!,
         );
       },

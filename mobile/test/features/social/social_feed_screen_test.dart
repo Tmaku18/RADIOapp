@@ -183,6 +183,7 @@ void main() {
 
     await tester.tap(find.text('Photos'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Photo Author'), findsOneWidget);
     expect(find.text('Audio Author'), findsOneWidget);
@@ -200,6 +201,7 @@ void main() {
 
     await tester.tap(find.text('Reels'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Video Author'), findsOneWidget);
     expect(find.byType(ProFeedPostCard), findsNothing);
 
@@ -208,7 +210,7 @@ void main() {
       const Offset(-320, 0),
       1200,
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Photo Author'), findsOneWidget);
 
     await tester.fling(
@@ -216,7 +218,7 @@ void main() {
       const Offset(320, 0),
       1200,
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Video Author'), findsOneWidget);
 
     await tester.tap(find.text('Post'));
