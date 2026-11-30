@@ -475,7 +475,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final station = stationById(stationId);
     if (station == null) return;
     if (station.id == driver._radioId) {
-      await AudioPlayerService.handler.setUserPaused(false);
+      await AudioPlayerService.handler.setUserPaused(false, fromUser: true);
       return;
     }
     await driver._changeStation(station);
@@ -489,6 +489,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _changeStation(StationOption station) async {
     if (station.id == _radioId) return;
+    if (AudioPlayerService.handler.closedFromLiveCard) {
+      await AudioPlayerService.handler.setUserPaused(false, fromUser: true);
+    }
     final switchId = _nextStationSwitchGeneration();
     _stationSwitchInFlight = true;
     _trackBoundaryTimer?.cancel();
@@ -648,6 +651,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     final expectedSwitchId = switchId ?? _stationSwitchGeneration;
     final expectedRadioId = radioId ?? _radioId;
     if (_stationContextLost(expectedSwitchId, expectedRadioId)) return;
+    if (AudioPlayerService.handler.closedFromLiveCard) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     if (AudioPlayerService.handler.holdsExternalAudio) return;
 
     final audio = AudioPlayerService();
@@ -1011,6 +1018,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// only honours that nudge while the queue is still on that song, so a device
   /// arriving late can't skip a track for everyone else.
   Future<void> _handleTrackEnded() async {
+    if (AudioPlayerService.handler.closedFromLiveCard) return;
     if (!mounted || _trackAdvanceInFlight || _trackSyncInFlight) return;
     // Both mounted instances hear the shared player complete; only the top one
     // may advance, or the queue gets nudged twice.
@@ -1139,6 +1147,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _syncCurrentTrack({bool force = false}) async {
+    if (AudioPlayerService.handler.closedFromLiveCard) return;
     if (!mounted || _trackSyncInFlight || _trackAdvanceInFlight) return;
     // Reloading or seeking the station while a camera is recording makes the
     // take fail ("Could not finish that clip").

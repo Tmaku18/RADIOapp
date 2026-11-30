@@ -37,10 +37,12 @@ enum LiveActivityBridge {
   /// Bumped on every song update so a slow cover download cannot republish
   /// the previous title over the song that is actually playing.
   private static var updateGeneration = 0
-  /// False after the listener leaves a pause that started in the app, or
-  /// after an outside pause is handed to the system to remove later.
+  /// False after the listener pauses, or after they swipe the card away.
   /// Song ticks must not start a new card until they listen again.
   private static var acceptUpdates = true
+  /// Activities this process ended. Their dismissal is not a swipe.
+  private static var locallyEndedIds = Set<String>()
+  private static var watchedIds = Set<String>()
 
   static func register(messenger: FlutterBinaryMessenger) {
     let methodChannel = FlutterMethodChannel(
@@ -99,6 +101,32 @@ enum LiveActivityBridge {
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
       deliverLockReaction()
+    }
+    if #available(iOS 16.2, *) {
+      for activity in Activity<NowPlayingAttributes>.activities {
+        watch(activity)
+      }
+    }
+  }
+
+  /// The listener swiped the card off the lock screen. Ending it ourselves
+  /// does not take this path.
+  @available(iOS 16.2, *)
+  private static func watch(_ activity: Activity<NowPlayingAttributes>) {
+    if watchedIds.contains(activity.id) { return }
+    watchedIds.insert(activity.id)
+    Task {
+      for await state in activity.activityStateUpdates {
+        guard state == .dismissed else { continue }
+        let endedHere = locallyEndedIds.contains(activity.id)
+        locallyEndedIds.remove(activity.id)
+        watchedIds.remove(activity.id)
+        if !endedHere {
+          acceptUpdates = false
+          channel?.invokeMethod("cardDismissed", arguments: nil)
+        }
+        break
+      }
     }
   }
 
@@ -241,20 +269,23 @@ enum LiveActivityBridge {
       }
     }
     if let activity = Activity<NowPlayingAttributes>.activities.first {
+      watch(activity)
       await activity.update(content)
       for extra in Activity<NowPlayingAttributes>.activities.dropFirst() {
+        locallyEndedIds.insert(extra.id)
         await extra.end(nil, dismissalPolicy: .immediate)
       }
       return
     }
-    // A pause already told the system to drop the card. Do not start another.
+    // A pause, or a swipe, already told the system to drop the card.
     guard acceptUpdates else { return }
     do {
-      _ = try Activity.request(
+      let activity = try Activity.request(
         attributes: NowPlayingAttributes(stationId: state.station),
         content: content,
         pushType: nil
       )
+      watch(activity)
     } catch {
       NSLog("Live Activity request failed: \(error.localizedDescription)")
     }
@@ -270,7 +301,11 @@ enum LiveActivityBridge {
   @available(iOS 16.2, *)
   private static func end() {
     enqueue {
-      for activity in Activity<NowPlayingAttributes>.activities {
+      let activities = Activity<NowPlayingAttributes>.activities
+      for activity in activities {
+        locallyEndedIds.insert(activity.id)
+      }
+      for activity in activities {
         await activity.end(nil, dismissalPolicy: .immediate)
       }
     }
@@ -285,7 +320,11 @@ enum LiveActivityBridge {
     let lifetime = max(seconds, 1)
     let deadline = Date().addingTimeInterval(lifetime)
     enqueue {
-      for activity in Activity<NowPlayingAttributes>.activities {
+      let activities = Activity<NowPlayingAttributes>.activities
+      for activity in activities {
+        locallyEndedIds.insert(activity.id)
+      }
+      for activity in activities {
         let content = ActivityContent(state: activity.content.state, staleDate: nil)
         await activity.end(content, dismissalPolicy: .after(deadline))
       }

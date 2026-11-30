@@ -168,6 +168,12 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   /// radio there would override an explicit stop.
   bool _stoppedByUser = false;
 
+  /// The listener swiped the lock-screen card away. The station stays stopped
+  /// until they press play in the app. A system play command must not undo it.
+  bool _closedFromLiveCard = false;
+
+  bool get closedFromLiveCard => _closedFromLiveCard;
+
   MediaItem _withBrandArtwork(MediaItem item) {
     final uri = item.artUri?.toString();
     if (uri != null && !BrandAssets.isDeprecatedArtwork(uri)) {
@@ -420,6 +426,8 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
   /// only silence the output. Unmuting rejoins instantly with no catch-up. The
   /// DJ voice overlay is paused+muted since it shouldn't accumulate while muted.
   Future<void> setUserPaused(bool paused, {bool fromUser = false}) async {
+    if (!paused && _closedFromLiveCard && !fromUser) return;
+    if (!paused && fromUser) _closedFromLiveCard = false;
     if (fromUser) _radioMutedByUser = paused;
     if (!paused) _silencedByOtherApp = false;
     // A listener pressing play takes the output back. Automatic resumes do
@@ -470,6 +478,9 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
+    // Swiping the live card away closed the station. The iPhone player must
+    // not start it again.
+    if (_closedFromLiveCard) return;
     // The system sends play() when a song changes and when the app is closed.
     // That must not undo a mute, or start the station over Spotify. The
     // listener unmutes from the player or the lock-screen mute button.
@@ -549,6 +560,17 @@ class NetworxAudioHandler extends BaseAudioHandler with SeekHandler {
     await stopVoiceOverlay();
     await music.stop();
     await super.stop();
+  }
+
+  /// Swipe-away of the lock-screen card. Stop the session so iOS drops the
+  /// system player instead of starting the station.
+  Future<void> closeFromLiveCard() async {
+    if (_closedFromLiveCard && !music.playing) return;
+    _closedFromLiveCard = true;
+    _radioMutedByUser = true;
+    _userPaused = true;
+    userPausedNotifier.value = true;
+    await stop();
   }
 
   // --- DJ voice-over overlay API ---

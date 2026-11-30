@@ -119,6 +119,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   /// already the loaded source, so a deliberate mute on the station stays put.
   Future<void> playRadioIfDisplaced() async {
     final handler = AudioPlayerService.handler;
+    if (handler.closedFromLiveCard) return;
     if (handler.holdsExternalAudio) return;
     if (_hasRadioSource) return;
     try {
@@ -149,6 +150,9 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
 
   Future<void> tuneStation(String stationId) async {
     if (stationId.isEmpty || stationSwitchInFlight) return;
+    if (AudioPlayerService.handler.closedFromLiveCard) {
+      await AudioPlayerService.handler.setUserPaused(false, fromUser: true);
+    }
     _bootstrapAttempted = true;
     stationSwitchInFlight = true;
     try {
@@ -183,6 +187,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     if (_bootstrapAttempted || _bootstrapInFlight) return;
     if (_bootstrapPreempted) return;
     if (AudioPlayerService.handler.userPaused) return;
+    if (AudioPlayerService.handler.closedFromLiveCard) return;
 
     _bootstrapInFlight = true;
     _bootstrapAttempted = true;
@@ -480,6 +485,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   }
 
   Future<void> _handleTrackEnded() async {
+    if (AudioPlayerService.handler.closedFromLiveCard) return;
     if (playerScreenActive || _advanceInFlight || _syncInFlight) return;
     if (stationSwitchInFlight) return;
     final radioId = _radioId;
@@ -516,6 +522,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   }
 
   Future<void> _syncCurrentTrack() async {
+    if (AudioPlayerService.handler.closedFromLiveCard) return;
     if (playerScreenActive || _syncInFlight || _advanceInFlight) return;
     if (stationSwitchInFlight) return;
     final radioId = _radioId;
@@ -641,6 +648,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     required bool reportPlay,
     String? radioId,
   }) async {
+    if (AudioPlayerService.handler.closedFromLiveCard) return;
     if (AudioPlayerService.handler.holdsExternalAudio) return;
     final effectiveRadioId =
         radioId ??

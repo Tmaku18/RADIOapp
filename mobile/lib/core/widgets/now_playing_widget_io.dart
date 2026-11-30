@@ -16,53 +16,23 @@ const _liveActivity = MethodChannel('networx/live_activity');
 class NowPlayingWidgetSync {
   static bool _listening = false;
 
-  /// A pause from the lock screen or island can stay so the listener can
-  /// resume. It does not sit there for the rest of the day.
-  static const pausedOutsideCardLifetime = Duration(minutes: 30);
-
-  static bool _inForeground = true;
-  static bool _dismissWhenLeaving = false;
+  /// True after a pause or a swipe removed the card. Song ticks must not
+  /// put it back until the listener starts the station again.
   static bool _suppressLiveCard = false;
-  static bool _needsOutsideArm = false;
-  static bool _outsidePauseArmed = false;
 
-  /// Pause inside the app, then leave: the card goes away. Pause from the
-  /// lock screen or island: the card stays for [pausedOutsideCardLifetime].
+  /// A pause removes the card immediately. Coming back to the app does not
+  /// put a paused card on the lock screen.
   static void onLifecycle(AppLifecycleState state) {
     if (!Platform.isIOS) return;
     if (state == AppLifecycleState.resumed) {
-      _inForeground = true;
-      final paused = AudioPlayerService.handler.userPaused;
-      if (!paused) {
-        _dismissWhenLeaving = false;
+      final handler = AudioPlayerService.handler;
+      if (!handler.userPaused && !handler.closedFromLiveCard) {
         _suppressLiveCard = false;
-        _needsOutsideArm = false;
-        _outsidePauseArmed = false;
         unawaited(_allowCardUpdates());
-        return;
-      }
-      // They paused in the app, left, and came back. Show the card while
-      // they are here. Leaving again removes it.
-      if (_dismissWhenLeaving && _suppressLiveCard) {
-        _suppressLiveCard = false;
-        unawaited(_showCardAgain());
       }
       return;
     }
-    final left =
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached;
-    if (!left) return;
-    _inForeground = false;
-    final paused = AudioPlayerService.handler.userPaused;
-    if (paused && _dismissWhenLeaving) {
-      _needsOutsideArm = false;
-      _suppressLiveCard = true;
-      unawaited(_endAndHold());
-      return;
-    }
-    if (state == AppLifecycleState.detached && !paused) {
+    if (state == AppLifecycleState.detached) {
       unawaited(end());
     }
   }
@@ -73,11 +43,8 @@ class NowPlayingWidgetSync {
       return;
     }
     if (!paused) {
-      final recreate = _suppressLiveCard || _outsidePauseArmed;
-      _dismissWhenLeaving = false;
+      final recreate = _suppressLiveCard;
       _suppressLiveCard = false;
-      _needsOutsideArm = false;
-      _outsidePauseArmed = false;
       if (recreate) {
         await _replaceCard();
       } else {
@@ -86,16 +53,8 @@ class NowPlayingWidgetSync {
       await push(AudioPlayerService.handler.mediaItem.valueOrNull);
       return;
     }
-    if (_inForeground) {
-      _dismissWhenLeaving = true;
-      _needsOutsideArm = false;
-      _outsidePauseArmed = false;
-      await push(AudioPlayerService.handler.mediaItem.valueOrNull);
-      return;
-    }
-    _dismissWhenLeaving = false;
-    _needsOutsideArm = true;
-    await push(AudioPlayerService.handler.mediaItem.valueOrNull);
+    _suppressLiveCard = true;
+    await _endAndHold();
   }
 
   /// Lock-screen Mute asks the playing app to silence the station.
@@ -114,6 +73,10 @@ class NowPlayingWidgetSync {
       }
       if (call.method == 'react') {
         await react(call.arguments);
+        return;
+      }
+      if (call.method == 'cardDismissed') {
+        await closeAfterCardDismissed();
       }
     });
     unawaited(drainLockReaction());
@@ -153,6 +116,18 @@ class NowPlayingWidgetSync {
     }
   }
 
+  /// The listener swiped the card away. Stop the station so iOS does not
+  /// replace it with the system player and start the music.
+  static Future<void> closeAfterCardDismissed() async {
+    _suppressLiveCard = true;
+    try {
+      await AudioPlayerService.handler.closeFromLiveCard();
+    } catch (e) {
+      debugPrint('Live card close skipped: $e');
+    }
+    await _endAndHold();
+  }
+
   /// Dismiss now, and ignore later song updates until playback resumes.
   static Future<void> _endAndHold() async {
     try {
@@ -176,24 +151,6 @@ class NowPlayingWidgetSync {
       await _liveActivity.invokeMethod<void>('replaceCard');
     } catch (e) {
       debugPrint('Live Activity replace skipped: $e');
-    }
-  }
-
-  static Future<void> _showCardAgain() async {
-    await _replaceCard();
-    await push(AudioPlayerService.handler.mediaItem.valueOrNull);
-  }
-
-  static Future<void> _armOutsideDismissal() async {
-    _needsOutsideArm = false;
-    _outsidePauseArmed = true;
-    _suppressLiveCard = true;
-    try {
-      await _liveActivity.invokeMethod<void>('armDismiss', {
-        'seconds': pausedOutsideCardLifetime.inSeconds,
-      });
-    } catch (e) {
-      debugPrint('Live Activity dismiss timer skipped: $e');
     }
   }
 
@@ -254,14 +211,13 @@ class NowPlayingWidgetSync {
     try {
       final handler = AudioPlayerService.handler;
       final paused = handler.userPaused || handler.silencedByOtherApp;
-      // Empty queue, or a pause that already dismissed the card. A later
-      // song tick must not put the card back.
-      if (item == null || title.isEmpty || (paused && _suppressLiveCard)) {
-        if (item == null || title.isEmpty) {
-          await _liveActivity.invokeMethod<void>('end');
-        }
+      if (item == null || title.isEmpty) {
+        await _liveActivity.invokeMethod<void>('end');
         return;
       }
+      // A pause or a swipe already removed the card. A later song tick
+      // must not put it back.
+      if (_suppressLiveCard || handler.closedFromLiveCard) return;
       final songId = (item.extras?['songId'] ?? item.id).toString().trim();
       final playId = item.extras?['playId']?.toString() ?? '';
       await _liveActivity.invokeMethod<void>('update', {
@@ -273,9 +229,6 @@ class NowPlayingWidgetSync {
         'songId': songId.startsWith('station:') ? '' : songId,
         'playId': playId,
       });
-      if (paused && _needsOutsideArm) {
-        await _armOutsideDismissal();
-      }
     } catch (e) {
       debugPrint('Live Activity update skipped: $e');
     }
