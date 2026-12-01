@@ -324,6 +324,10 @@ class Song {
     };
   }
 
+  Song withTitle(String nextTitle) {
+    return Song.fromJson({...toJson(), 'title': nextTitle});
+  }
+
   bool get isBeat => productKind == 'beat';
 
   bool get isCopyrightFlagged =>

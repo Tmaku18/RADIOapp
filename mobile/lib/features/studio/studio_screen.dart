@@ -364,6 +364,30 @@ class _StudioScreenState extends State<StudioScreen>
     if (updated == true && mounted) await _load();
   }
 
+  Future<void> _renameSong(Song song) async {
+    final next = await showDialog<String>(
+      context: context,
+      builder: (_) => _RenameSongDialog(initial: song.title),
+    );
+    final title = next?.trim() ?? '';
+    if (title.isEmpty || title == song.title) return;
+    try {
+      final saved = await _songs.updateTitle(song.id, title);
+      if (!mounted) return;
+      setState(() {
+        _items = [
+          for (final item in _items)
+            if (item.id == song.id) item.withTitle(saved) else item,
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not rename this song: $e')),
+      );
+    }
+  }
+
   Future<void> _openLyricsEditor(Song song) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -592,14 +616,39 @@ class _StudioScreenState extends State<StudioScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            s.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 15,
-                                            ),
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  s.title,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 15,
+                                                  ),
+                                                ),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Edit name',
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                                constraints:
+                                                    const BoxConstraints(
+                                                  minWidth: 32,
+                                                  minHeight: 32,
+                                                ),
+                                                onPressed: () => _renameSong(s),
+                                                icon: const Icon(
+                                                  Icons.edit_outlined,
+                                                  size: 18,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
@@ -1664,6 +1713,54 @@ class _CopyrightMatchCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RenameSongDialog extends StatefulWidget {
+  const _RenameSongDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameSongDialog> createState() => _RenameSongDialogState();
+}
+
+class _RenameSongDialogState extends State<_RenameSongDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final title = _controller.text.trim();
+    if (title.isEmpty) return;
+    Navigator.pop(context, title);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit name'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 200,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Name'),
+        onSubmitted: (_) => _save(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
     );
   }
 }

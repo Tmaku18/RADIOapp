@@ -751,6 +751,16 @@ class SongsService {
     return null;
   }
 
+  /// Rename a song the signed-in artist uploaded.
+  Future<String> updateTitle(String songId, String title) async {
+    final res = await _api.patch('songs/$songId', {'title': title.trim()});
+    if (res is Map && res['title'] != null) {
+      final next = res['title'].toString().trim();
+      if (next.isNotEmpty) return next;
+    }
+    return title.trim();
+  }
+
   /// Save lyrics text (owner/admin). The backend re-aligns captions to the
   /// audio automatically whenever the plain text changes.
   Future<SongLyrics?> upsertLyrics(String songId, String plainText) async {
