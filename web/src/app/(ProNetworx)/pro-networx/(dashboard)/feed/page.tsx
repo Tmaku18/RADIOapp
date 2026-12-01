@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { FeedReels } from '@/components/pro-networx/FeedReels';
+import { FEED_CHANGED } from '@/lib/feed-refresh';
 
 const FEED_PAGE_SIZE = 10;
 
@@ -64,6 +65,14 @@ export default function ProNetworxFeedPage() {
 
   useEffect(() => {
     loadFeed(false);
+  }, [loadFeed]);
+
+  useEffect(() => {
+    const onPosted = () => {
+      void loadFeed(false);
+    };
+    window.addEventListener(FEED_CHANGED, onPosted);
+    return () => window.removeEventListener(FEED_CHANGED, onPosted);
   }, [loadFeed]);
 
   const handleLoadMore = useCallback(() => {

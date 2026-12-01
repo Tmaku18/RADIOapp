@@ -13,11 +13,20 @@ import '../../core/services/users_service.dart';
 import '../artist/share_artist_sheet.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
+import 'widgets/feed_video_tile.dart';
 import 'widgets/pro_network_paywall_sheet.dart';
 
 class ProNetworxProfileScreen extends StatefulWidget {
   final String userId;
-  const ProNetworxProfileScreen({super.key, required this.userId});
+  const ProNetworxProfileScreen({
+    super.key,
+    required this.userId,
+    this.embedded = false,
+    this.previewAsVisitor = false,
+  });
+
+  final bool embedded;
+  final bool previewAsVisitor;
 
   @override
   State<ProNetworxProfileScreen> createState() => _ProNetworxProfileScreenState();
@@ -37,7 +46,8 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
   int _portfolioTab = 0;
   List<ProServiceListing> _services = const [];
 
-  bool get _isOwnProfile => _myUserId != null && _myUserId == widget.userId;
+  bool get _isOwnProfile =>
+      _myUserId != null && _myUserId == widget.userId && !widget.previewAsVisitor;
 
   @override
   void initState() {
@@ -219,8 +229,12 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
     final mentor = p['mentorOptIn'] == true || p['mentor_opt_in'] == true;
     final available = p['availableForWork'] == true || p['available_for_work'] == true;
 
+    final portfolio = (p['portfolio'] is List) ? (p['portfolio'] as List) : const [];
+
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.embedded
+          ? null
+          : AppBar(
         title: const Text('Pro-Networx Profile'),
         actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))],
       ),
@@ -418,7 +432,8 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      SizedBox(
+                      if (!widget.embedded)
+                        SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
                           onPressed: () => AppRoutes.openArtistProfile(
@@ -436,6 +451,24 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
             ),
           ),
 
+          if (portfolio.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('Featured work', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            ...portfolio.map((item) {
+              final map = item is Map ? item : const {};
+              final title = (map['title'] ?? map['type'] ?? 'Sample').toString();
+              final url = (map['fileUrl'] ?? '').toString();
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(title),
+                subtitle: Text((map['type'] ?? '').toString()),
+                onTap: url.isEmpty
+                    ? null
+                    : () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+              );
+            }),
+          ],
           const SizedBox(height: 14),
           Text('Services', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 10),
@@ -541,7 +574,7 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
                     child: url.isEmpty
                         ? const Icon(Icons.image_outlined)
                         : isVideo
-                            ? const Icon(Icons.play_circle_fill)
+                            ? feedVideoTile(post)
                             : CachedNetworkImage(
                                 imageUrl: url,
                                 fit: BoxFit.cover,

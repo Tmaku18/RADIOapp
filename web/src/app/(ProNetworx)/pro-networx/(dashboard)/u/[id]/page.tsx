@@ -23,7 +23,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { UserSafetyMenu } from '@/components/safety/UserSafetyMenu';
 import { ArtistPageView } from '@/components/artist/ArtistPageView';
 import { ShareArtistButton } from '@/components/artist/ShareArtistButton';
+import { ProfileStories } from '@/components/profile/ProfileStories';
 import { proProfileShareText, proProfileShareUrl } from '@/lib/radio-share';
+import { VideoGridStill } from '@/components/pro-networx/VideoGridStill';
 
 type ProviderListing = {
   id: string;
@@ -102,11 +104,13 @@ function formatPriceCents(
   return `$${(cents / 100).toFixed(2)}${rateType === 'hourly' ? '/hr' : ''}`;
 }
 
-export default function ProNetworxProfilePage() {
+export function ProNetworxProfileView({ userId }: { userId?: string }) {
   const params = useParams();
-  const id = params.id as string;
+  const id = userId || (params?.id as string);
   const { user, profile } = useAuth();
   const isMe = profile?.id === id;
+  const [viewAsVisitor, setViewAsVisitor] = useState(false);
+  const showOwner = isMe && !viewAsVisitor;
 
   const [data, setData] = useState<ProPublicProfile | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
@@ -343,6 +347,23 @@ export default function ProNetworxProfilePage() {
               <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent" />
             </div>
             <CardContent className="relative px-4 sm:px-6 pb-6 -mt-16 sm:-mt-20">
+              {isMe && (
+                <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-background/80 px-3 py-2 text-sm">
+                  <span>{viewAsVisitor ? 'This is what other people see.' : 'This is your profile.'}</span>
+                  <Button size="sm" variant="outline" onClick={() => setViewAsVisitor((v) => !v)}>
+                    {viewAsVisitor ? 'Back to my view' : 'View as others'}
+                  </Button>
+                  {showOwner && (
+                    <Button size="sm" asChild>
+                      <Link href="/pro-networx/me">Edit</Link>
+                    </Button>
+                  )}
+                </div>
+              )}
+              <div className="mb-3 flex items-center gap-3">
+                <ProfileStories userId={id} mine={showOwner} hidePrivate={viewAsVisitor} />
+                <span className="text-xs text-muted-foreground">Stories</span>
+              </div>
               <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                 <div className="flex items-end gap-4">
                   {data.avatarUrl ? (
@@ -646,23 +667,7 @@ export default function ProNetworxProfilePage() {
                           href={`/pro-networx/explore/${post.id}?author=${post.authorUserId}`}
                           className="relative aspect-square overflow-hidden rounded-md bg-muted group"
                         >
-                          {post.mediaType === 'video' ? (
-                            <video
-                              src={post.imageUrl}
-                              muted
-                              playsInline
-                              className="absolute inset-0 w-full h-full object-cover"
-                            />
-                          ) : (
-                            <Image
-                              src={post.imageUrl}
-                              alt={post.caption || 'Post'}
-                              fill
-                              sizes="(max-width: 640px) 33vw, 200px"
-                              className="object-cover transition-transform duration-200 group-hover:scale-105"
-                              unoptimized={shouldUnoptimize(post.imageUrl)}
-                            />
-                          )}
+                          <VideoGridStill post={post} />
                         </Link>
                       ))}
                     </div>
@@ -926,4 +931,8 @@ export default function ProNetworxProfilePage() {
       )}
     </div>
   );
+}
+
+export default function ProNetworxProfilePage() {
+  return <ProNetworxProfileView />;
 }

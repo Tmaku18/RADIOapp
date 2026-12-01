@@ -11,7 +11,6 @@ import {
   discoveryApi,
   type DiscoverFeedPost,
 } from '@/lib/api';
-import Image from 'next/image';
 import {
   hasArtistCapability,
   hasServiceProviderCapability,
@@ -30,6 +29,8 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { DeleteAccountCard } from '@/components/account/DeleteAccountCard';
+import { SquareCropDialog } from '@/components/profile/SquareCropDialog';
+import { VideoGridStill } from '@/components/pro-networx/VideoGridStill';
 
 type FollowListItem = {
   id: string;
@@ -78,6 +79,7 @@ export default function ProfilePage() {
   const [hasCreatorAccess, setHasCreatorAccess] = useState<boolean | null>(null);
   const [creatorNetworkLoading, setCreatorNetworkLoading] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarCrop, setAvatarCrop] = useState<File | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [followCounts, setFollowCounts] = useState<{ followers: number; following: number }>({
     followers: 0,
@@ -381,9 +383,14 @@ export default function ProfilePage() {
       setAvatarError('Image must be 15MB or smaller.');
       return;
     }
+    setAvatarCrop(file);
+  };
+
+  const uploadCroppedAvatar = async (cropped: File) => {
+    setAvatarCrop(null);
     setIsUploadingAvatar(true);
     try {
-      await usersApi.uploadProfilePhoto(file);
+      await usersApi.uploadProfilePhoto(cropped);
       await refreshProfile();
     } catch (err) {
       const apiMessage = (
@@ -531,6 +538,13 @@ export default function ProfilePage() {
                 onChange={handleAvatarChange}
                 disabled={isUploadingAvatar}
               />
+              {avatarCrop ? (
+                <SquareCropDialog
+                  file={avatarCrop}
+                  onCancel={() => setAvatarCrop(null)}
+                  onCropped={(cropped) => void uploadCroppedAvatar(cropped)}
+                />
+              ) : null}
             </div>
             <div className="flex-1">
               <h3 className="font-medium text-foreground">{profile?.displayName || 'No name set'}</h3>
@@ -939,23 +953,7 @@ export default function ProfilePage() {
                   key={post.id}
                   className="relative aspect-square overflow-hidden rounded-md bg-muted group"
                 >
-                  {post.mediaType === 'video' ? (
-                    <video
-                      src={post.imageUrl}
-                      muted
-                      playsInline
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Image
-                      src={post.imageUrl}
-                      alt={post.caption || 'Post'}
-                      fill
-                      sizes="(max-width: 640px) 33vw, 200px"
-                      className="object-cover"
-                      unoptimized={/^https?:\/\//i.test(post.imageUrl)}
-                    />
-                  )}
+                  <VideoGridStill post={post} />
                   {postsTab === 'posts' && (
                   <button
                     type="button"

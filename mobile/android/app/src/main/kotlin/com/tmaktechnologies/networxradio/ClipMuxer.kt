@@ -14,6 +14,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -44,6 +45,7 @@ object ClipMuxer {
         startMs: Int,
         durationMs: Int,
         videoStartMs: Int = 0,
+        cropAspect: Float = 0f,
         onDone: (path: String?, error: String?) -> Unit,
     ) {
         if (active != null) {
@@ -97,6 +99,17 @@ object ClipMuxer {
             }
 
             val keepMic = videoPath != null && hasAudio(visualFile)
+            val crop =
+                if (videoPath != null && cropAspect > 0.05f) {
+                    listOf(
+                        Presentation.createForAspectRatio(
+                            cropAspect,
+                            Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
             val visual = if (videoPath != null) {
                 EditedMediaItem.Builder(
                     MediaItem.Builder()
@@ -110,6 +123,7 @@ object ClipMuxer {
                         .build(),
                 )
                     .setRemoveAudio(!keepMic)
+                    .setEffects(Effects(emptyList(), crop))
                     .build()
             } else {
                 EditedMediaItem.Builder(

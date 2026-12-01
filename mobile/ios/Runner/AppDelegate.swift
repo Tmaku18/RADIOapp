@@ -176,13 +176,31 @@ import flutter_local_notifications
   private func handleSocial(call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any]
     switch call.method {
+    case "posterJpeg":
+      let videoPath = args?["videoPath"] as? String ?? ""
+      guard !videoPath.isEmpty else {
+        result(FlutterError(code: "bad_args", message: "Expected a video", details: nil))
+        return
+      }
+      ClipMux.poster(videoPath: videoPath) { muxResult in
+        switch muxResult {
+        case .success(let path):
+          result(path)
+        case .failure(let error):
+          result(FlutterError(code: "poster_failed", message: error.localizedDescription, details: nil))
+        }
+      }
     case "makePlayable":
       let videoPath = args?["videoPath"] as? String ?? ""
       guard !videoPath.isEmpty else {
         result(FlutterError(code: "bad_args", message: "Expected a video", details: nil))
         return
       }
-      ClipMux.normalize(videoPath: videoPath) { muxResult in
+      ClipMux.normalize(
+        videoPath: videoPath,
+        frontCamera: Self.boolArg(args, "frontCamera"),
+        cropAspect: Self.cgFloatArg(args, "cropAspect")
+      ) { muxResult in
         switch muxResult {
         case .success(let path):
           result(path)
@@ -207,7 +225,9 @@ import flutter_local_notifications
         audioPath: audioPath,
         startMs: startMs,
         durationMs: durationMs,
-        videoStartMs: videoStartMs
+        videoStartMs: videoStartMs,
+        frontCamera: Self.boolArg(args, "frontCamera"),
+        cropAspect: Self.cgFloatArg(args, "cropAspect")
       ) { muxResult in
         switch muxResult {
         case .success(let path):
@@ -299,6 +319,18 @@ import flutter_local_notifications
     keyController()?.view
   }
 
+  private static func boolArg(_ args: [String: Any]?, _ key: String) -> Bool {
+    if let value = args?[key] as? Bool { return value }
+    if let value = args?[key] as? NSNumber { return value.boolValue }
+    return false
+  }
+
+  private static func cgFloatArg(_ args: [String: Any]?, _ key: String) -> CGFloat {
+    if let value = args?[key] as? Double { return CGFloat(value) }
+    if let value = args?[key] as? NSNumber { return CGFloat(truncating: value) }
+    return 0
+  }
+
   private static func keyController() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow }
@@ -336,11 +368,14 @@ private enum ClipMux {
     startMs: Int,
     durationMs: Int,
     videoStartMs: Int = 0,
+    frontCamera: Bool = false,
+    cropAspect: CGFloat = 0,
     completion: @escaping (Result<String, Error>) -> Void
   ) {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         let visual: URL
+        let spin = videoPath?.isEmpty == false && frontCamera
         if let videoPath, !videoPath.isEmpty {
           visual = URL(fileURLWithPath: videoPath)
         } else if let imagePath, !imagePath.isEmpty {
@@ -356,7 +391,9 @@ private enum ClipMux {
           audio: URL(fileURLWithPath: audioPath),
           startMs: startMs,
           durationMs: durationMs,
-          videoStartMs: videoPath?.isEmpty == false ? videoStartMs : 0
+          videoStartMs: videoPath?.isEmpty == false ? videoStartMs : 0,
+          frontCamera: spin,
+          cropAspect: cropAspect
         )
         DispatchQueue.main.async { completion(.success(out.path)) }
       } catch {
@@ -489,12 +526,80 @@ private enum ClipMux {
     return asset
   }
 
+  /// Bakes the sensor tag into the pixels. A front-camera radio selfie also
+  /// turns 180° because that tag leaves the picture upside down. cropAspect
+  /// is width/height; 0 keeps the whole frame and center-crops otherwise.
+  private static func uprightComposition(
+    sourceTrack: AVAssetTrack,
+    compositionTrack: AVCompositionTrack,
+    duration: CMTime,
+    frontCamera: Bool,
+    cropAspect: CGFloat
+  ) -> AVMutableVideoComposition {
+    let natural = sourceTrack.naturalSize
+    var transform = sourceTrack.preferredTransform
+    let oriented = CGRect(origin: .zero, size: natural).applying(transform)
+    transform = transform.concatenating(
+      CGAffineTransform(translationX: -oriented.origin.x, y: -oriented.origin.y)
+    )
+    let renderW = abs(oriented.width)
+    let renderH = abs(oriented.height)
+    if frontCamera, renderW > 2, renderH > 2 {
+      transform = transform.concatenating(
+        CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: renderW, ty: renderH)
+      )
+    }
+    var outW = renderW
+    var outH = renderH
+    if cropAspect > 0.05, renderW > 2, renderH > 2 {
+      let current = renderW / renderH
+      var cropW = renderW
+      var cropH = renderH
+      if current > cropAspect {
+        cropW = renderH * cropAspect
+      } else if current < cropAspect {
+        cropH = renderW / cropAspect
+      }
+      let dx = (renderW - cropW) / 2
+      let dy = (renderH - cropH) / 2
+      transform = transform.concatenating(
+        CGAffineTransform(translationX: -dx, y: -dy)
+      )
+      outW = cropW
+      outH = cropH
+    }
+    outW = evenDimension(outW)
+    outH = evenDimension(outH)
+
+    let videoComposition = AVMutableVideoComposition()
+    videoComposition.renderSize = CGSize(width: outW, height: outH)
+    let fps = sourceTrack.nominalFrameRate
+    let timescale = CMTimeScale(max(Int32(fps.rounded()), 30))
+    videoComposition.frameDuration = CMTime(value: 1, timescale: timescale)
+
+    let instruction = AVMutableVideoCompositionInstruction()
+    instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
+    let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: compositionTrack)
+    layer.setTransform(transform, at: .zero)
+    instruction.layerInstructions = [layer]
+    videoComposition.instructions = [instruction]
+    return videoComposition
+  }
+
+  private static func evenDimension(_ value: CGFloat) -> CGFloat {
+    let floored = floor(value)
+    let even = floored - floored.truncatingRemainder(dividingBy: 2)
+    return max(even, 2)
+  }
+
   private static func mix(
     video: URL,
     audio: URL,
     startMs: Int,
     durationMs: Int,
-    videoStartMs: Int
+    videoStartMs: Int,
+    frontCamera: Bool = false,
+    cropAspect: CGFloat = 0
   ) throws -> URL {
     let videoAsset = try loadAsset(video)
     let audioAsset = try loadAsset(audio)
@@ -534,7 +639,14 @@ private enum ClipMux {
       of: videoTrack,
       at: .zero
     )
-    compVideo.preferredTransform = videoTrack.preferredTransform
+    compVideo.preferredTransform = .identity
+    let picture = uprightComposition(
+      sourceTrack: videoTrack,
+      compositionTrack: compVideo,
+      duration: clip,
+      frontCamera: frontCamera,
+      cropAspect: cropAspect
+    )
     try compAudio.insertTimeRange(CMTimeRange(start: start, duration: clip), of: audioTrack, at: .zero)
 
     var mixInputs: [AVAudioMixInputParameters] = []
@@ -569,6 +681,7 @@ private enum ClipMux {
     session.outputURL = out
     session.outputFileType = .mp4
     session.audioMix = audioMix
+    session.videoComposition = picture
     session.shouldOptimizeForNetworkUse = true
     if tryExport(session) { return out }
     session.cancelExport()
@@ -582,6 +695,7 @@ private enum ClipMux {
     fallback.outputURL = out
     fallback.outputFileType = .mp4
     fallback.audioMix = audioMix
+    fallback.videoComposition = picture
     fallback.shouldOptimizeForNetworkUse = true
     if tryExport(fallback) { return out }
     throw ClipMuxError.unreadable("Could not add the song")
@@ -589,8 +703,36 @@ private enum ClipMux {
 
   /// Rebuild a camera recording so the player can open it. The file the
   /// camera plugin writes often will not play until it is exported again.
+  static func poster(
+    videoPath: String,
+    completion: @escaping (Result<String, Error>) -> Void
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let asset = try loadAsset(URL(fileURLWithPath: videoPath))
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 720, height: 1280)
+        let time = CMTime(seconds: 0.1, preferredTimescale: 600)
+        let image = try generator.copyCGImage(at: time, actualTime: nil)
+        guard let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.82) else {
+          throw ClipMuxError.unreadable("Could not read a frame")
+        }
+        let out = FileManager.default.temporaryDirectory
+          .appendingPathComponent("networx-poster-\(Int(Date().timeIntervalSince1970 * 1000)).jpg")
+        try? FileManager.default.removeItem(at: out)
+        try data.write(to: out)
+        DispatchQueue.main.async { completion(.success(out.path)) }
+      } catch {
+        DispatchQueue.main.async { completion(.failure(error)) }
+      }
+    }
+  }
+
   static func normalize(
     videoPath: String,
+    frontCamera: Bool = false,
+    cropAspect: CGFloat = 0,
     completion: @escaping (Result<String, Error>) -> Void
   ) {
     DispatchQueue.global(qos: .userInitiated).async {
@@ -617,7 +759,14 @@ private enum ClipMux {
           of: videoTrack,
           at: .zero
         )
-        compVideo.preferredTransform = videoTrack.preferredTransform
+        compVideo.preferredTransform = .identity
+        let picture = uprightComposition(
+          sourceTrack: videoTrack,
+          compositionTrack: compVideo,
+          duration: clip,
+          frontCamera: frontCamera,
+          cropAspect: cropAspect
+        )
         for audioTrack in asset.tracks(withMediaType: .audio) {
           guard
             let compAudio = composition.addMutableTrack(
@@ -642,6 +791,7 @@ private enum ClipMux {
         }
         session.outputURL = out
         session.outputFileType = .mp4
+        session.videoComposition = picture
         session.shouldOptimizeForNetworkUse = true
         if tryExport(session) {
           DispatchQueue.main.async { completion(.success(out.path)) }

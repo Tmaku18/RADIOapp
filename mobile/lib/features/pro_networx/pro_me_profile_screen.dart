@@ -3,7 +3,6 @@ import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_service.dart';
@@ -26,7 +25,6 @@ class ProNetworxMeProfileScreen extends StatefulWidget {
 class _ProNetworxMeProfileScreenState extends State<ProNetworxMeProfileScreen> {
   final ProNetworxService _service = ProNetworxService();
   final UsersService _usersService = UsersService();
-  final ImagePicker _picker = ImagePicker();
 
   bool _loading = true;
   bool _saving = false;
@@ -199,12 +197,16 @@ class _ProNetworxMeProfileScreenState extends State<ProNetworxMeProfileScreen> {
   }
 
   Future<void> _pickAvatar() async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-    if (picked == null || !mounted) return;
+    final cropped = await ImageCropPicker.pickAndCrop(
+      context: context,
+      aspectRatio: ImageCropPicker.squareAspect,
+      title: 'Crop profile photo',
+    );
+    if (cropped == null || !mounted) return;
     final auth = Provider.of<AuthService>(context, listen: false);
     setState(() => _uploadingMedia = true);
     try {
-      await _usersService.uploadAvatar(File(picked.path));
+      await _usersService.uploadAvatar(cropped);
       final me = await auth.getUserProfile();
       if (!mounted) return;
       setState(() {

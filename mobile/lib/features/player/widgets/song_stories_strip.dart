@@ -50,7 +50,15 @@ class _SongStoriesStripState extends State<SongStoriesStrip> {
   }
 
   void _onRefresh() {
-    if (_enabled) unawaited(_load());
+    unawaited(_enableAndLoad());
+  }
+
+  Future<void> _enableAndLoad() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKey, true);
+    if (!mounted) return;
+    setState(() => _enabled = true);
+    await _load();
   }
 
   @override

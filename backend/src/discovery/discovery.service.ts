@@ -18,6 +18,7 @@ import {
   isExplicitFilteredStation,
   stationIdsForGenres,
 } from '../radio/station.constants';
+import { pinFreshOwnPosts } from './feed-ranking';
 import { FeedRankingService } from './feed-ranking.service';
 import { ProRadioSubscriptionService } from '../pro-radio-subscription/pro-radio-subscription.service';
 import { clampFullSongWindow } from './soundtrack-window';
@@ -87,6 +88,8 @@ export interface DiscoverFeedPost {
   imageUrl: string;
   /** Audio track for 'audio' posts; imageUrl then holds the cover art. */
   audioUrl: string | null;
+  /** Still frame for a video post. Empty when the clip has no poster. */
+  thumbnailUrl?: string | null;
   mediaType: 'image' | 'video' | 'audio';
   caption: string | null;
   createdAt: string;
@@ -1137,6 +1140,7 @@ export class DiscoveryService {
     location?: string;
     search?: string;
     role?: 'artist' | 'service_provider' | 'all';
+    includeListeners?: boolean;
     mode?: 'default' | 'random';
     sort?: DiscoveryPeopleSort;
     genre?: string;
@@ -1249,7 +1253,12 @@ export class DiscoveryService {
         'id, display_name, username, headline, avatar_url, bio, location_region, role, created_at',
         { count: 'exact' },
       )
-      .in('role', ['artist', 'service_provider'])
+      .in(
+        'role',
+        params.includeListeners
+          ? ['artist', 'service_provider', 'listener', 'admin']
+          : ['artist', 'service_provider'],
+      )
       .eq('discoverable', true)
       .eq('is_banned', false);
 
@@ -1496,6 +1505,7 @@ export class DiscoveryService {
         authorHeadline: u?.headline ?? null,
         imageUrl,
         audioUrl,
+        thumbnailUrl: (r.thumbnail_url as string | null) ?? null,
         mediaType: this.inferFeedMediaType(String(imageUrl ?? ''), audioUrl),
         caption: r.caption ?? null,
         createdAt: r.created_at,
@@ -1534,6 +1544,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         created_at,
@@ -1576,10 +1587,11 @@ export class DiscoveryService {
       await this.hydrateFeedPosts(slice, params.viewerUserId ?? null),
       params.viewerUserId ?? null,
     );
-    const items = await this.feedRanking.rankPosts(hydrated, params.viewerUserId, {
+    const ranked = await this.feedRanking.rankPosts(hydrated, params.viewerUserId, {
       seed: 'chronological-page',
       scope: params.scope === 'following' ? 'following' : 'all',
     });
+    const items = pinFreshOwnPosts(ranked, params.viewerUserId);
 
     return { items, nextCursor };
   }
@@ -1608,6 +1620,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         created_at,
@@ -1643,10 +1656,13 @@ export class DiscoveryService {
         : media === 'posts'
           ? hydrated.filter((post) => post.mediaType !== 'video')
           : hydrated;
-    const ranked = await this.feedRanking.rankPosts(filtered, params.viewerUserId, {
-      seed: params.seed || 'feed',
-      scope: params.scope === 'following' ? 'following' : 'all',
-    });
+    const ranked = pinFreshOwnPosts(
+      await this.feedRanking.rankPosts(filtered, params.viewerUserId, {
+        seed: params.seed || 'feed',
+        scope: params.scope === 'following' ? 'following' : 'all',
+      }),
+      params.viewerUserId,
+    );
     const page = ranked.slice(offset, offset + limit);
     const nextCursor =
       ranked.length > offset + limit ? `r:${offset + limit}` : null;
@@ -1666,6 +1682,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         created_at,
@@ -1905,6 +1922,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         created_at,
@@ -2188,6 +2206,7 @@ export class DiscoveryService {
             id,
             author_user_id,
             image_url,
+            thumbnail_url,
             audio_url,
             caption,
             created_at,
@@ -2240,6 +2259,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -2314,6 +2334,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -2346,6 +2367,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -2365,6 +2387,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -2400,6 +2423,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -2445,7 +2469,7 @@ export class DiscoveryService {
     const supabase = getSupabaseClient();
     const { data: post, error: loadError } = await supabase
       .from('discover_feed_posts')
-      .select('id, author_user_id, image_url, audio_url')
+      .select('id, author_user_id, image_url, audio_url, thumbnail_url')
       .eq('id', params.postId)
       .maybeSingle();
     if (loadError) {
@@ -2464,6 +2488,7 @@ export class DiscoveryService {
     for (const mediaUrl of [
       post.image_url as string | null,
       post.audio_url as string | null,
+      post.thumbnail_url as string | null,
     ]) {
       if (!mediaUrl) continue;
       try {
@@ -2743,6 +2768,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         created_at,
@@ -2770,6 +2796,7 @@ export class DiscoveryService {
     authorUserId: string;
     imageUrl: string;
     audioUrl?: string | null;
+    thumbnailUrl?: string | null;
     mediaType: 'image' | 'video' | 'audio';
     caption?: string | null;
     soundtrack?: SoundtrackAttachment | null;
@@ -2785,6 +2812,7 @@ export class DiscoveryService {
       author_user_id: params.authorUserId,
       image_url: params.imageUrl,
       audio_url: params.audioUrl ?? null,
+      thumbnail_url: params.thumbnailUrl ?? null,
       caption: params.caption ?? null,
     };
     if (soundtrack) {
@@ -2807,6 +2835,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         created_at,
@@ -2828,6 +2857,7 @@ export class DiscoveryService {
       authorHeadline: u?.headline ?? null,
       imageUrl: r.image_url,
       audioUrl: r.audio_url ?? null,
+      thumbnailUrl: r.thumbnail_url ?? params.thumbnailUrl ?? null,
       mediaType: params.mediaType,
       caption: r.caption ?? null,
       createdAt: r.created_at,
@@ -3004,6 +3034,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -3064,6 +3095,7 @@ export class DiscoveryService {
           id,
           author_user_id,
           image_url,
+          thumbnail_url,
           audio_url,
           caption,
           created_at,
@@ -3126,6 +3158,7 @@ export class DiscoveryService {
         id,
         author_user_id,
         image_url,
+        thumbnail_url,
         audio_url,
         caption,
         users!author_user_id(display_name, username, avatar_url)

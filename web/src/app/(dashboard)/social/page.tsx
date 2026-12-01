@@ -7,6 +7,7 @@ import { ImagePlus, RefreshCcw } from 'lucide-react';
 import { discoveryApi, type DiscoverFeedPost } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { FeedReels } from '@/components/pro-networx/FeedReels';
+import { FEED_CHANGED } from '@/lib/feed-refresh';
 
 const PAGE_SIZE = 12;
 
@@ -70,6 +71,14 @@ export default function SocialFeedPage() {
     if (initialLoadStartedRef.current) return;
     initialLoadStartedRef.current = true;
     void loadInitial();
+  }, [loadInitial]);
+
+  useEffect(() => {
+    const onPosted = () => {
+      void loadInitial();
+    };
+    window.addEventListener(FEED_CHANGED, onPosted);
+    return () => window.removeEventListener(FEED_CHANGED, onPosted);
   }, [loadInitial]);
 
   const handlePostUpdate = useCallback((next: DiscoverFeedPost) => {

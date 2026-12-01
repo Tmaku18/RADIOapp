@@ -984,6 +984,10 @@ export const usersApi = {
       `/users/${id}/friends`,
       { params: params ?? {} },
     ),
+  getContactDiscovery: () =>
+    api.get<{ enabled: boolean; phoneVerified: boolean }>('/users/me/contact-discovery'),
+  setContactDiscovery: (enabled: boolean) =>
+    api.put<{ enabled: boolean }>('/users/me/contact-discovery', { enabled }),
   getBlockStatus: (id: string) =>
     api.get<{ blockedByMe: boolean; blockedMe: boolean }>(
       `/users/${id}/block-status`,
@@ -1165,6 +1169,7 @@ export const discoveryApi = {
     location?: string;
     search?: string;
     role?: 'artist' | 'service_provider' | 'all';
+    includeListeners?: boolean;
     limit?: number;
     offset?: number;
     minRateCents?: number;
@@ -1442,6 +1447,8 @@ export interface DiscoverFeedPost {
   imageUrl: string;
   /** Audio track for 'audio' posts; imageUrl then holds the cover art. */
   audioUrl: string | null;
+  /** Still frame for a video post. Empty when the clip has no poster. */
+  thumbnailUrl?: string | null;
   mediaType: 'image' | 'video' | 'audio';
   caption: string | null;
   createdAt: string;
@@ -2542,6 +2549,42 @@ export const chatApi = {
   sendEmoji: (emoji: string, radioId?: string) =>
     api.post('/chat/emoji', { emoji, radioId }, { timeout: 10000 }),
 };
+
+export const profileStoriesApi = {
+  list: (userId: string) =>
+    api.get<{ stories: ProfileStory[] }>(`/profile-stories/user/${userId}`),
+  uploadUrl: (body: { filename: string; contentType: string }) =>
+    api.post<{ signedUrl: string; path: string; publicUrl?: string }>(
+      '/profile-stories/upload-url',
+      body,
+    ),
+  createFromPath: (body: {
+    path: string;
+    contentType?: string;
+    caption?: string;
+    visibility?: 'public' | 'private';
+  }) => api.post<ProfileStory>('/profile-stories', body),
+  createImage: (file: File, caption?: string, visibility?: 'public' | 'private') => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (caption) formData.append('caption', caption);
+    if (visibility) formData.append('visibility', visibility);
+    return directBackendUpload<ProfileStory>('/profile-stories', formData);
+  },
+  remove: (id: string) => api.delete(`/profile-stories/${id}`),
+};
+
+export interface ProfileStory {
+  id: string;
+  userId: string;
+  mediaUrl: string;
+  mediaMime: string | null;
+  caption: string | null;
+  visibility: 'public' | 'private' | 'hidden';
+  createdAt: string;
+  expiresAt: string;
+  mine: boolean;
+}
 
 export const pushNotificationsApi = {
   registerDevice: (fcmToken: string, deviceType: 'ios' | 'android' | 'web') =>

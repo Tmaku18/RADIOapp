@@ -327,6 +327,8 @@ class ProFeedPost {
   final String imageUrl;
   /// Audio track for `mediaType == 'audio'`; [imageUrl] then holds cover art.
   final String? audioUrl;
+  /// Still frame for a video. Empty on older clips.
+  final String? thumbnailUrl;
   final String mediaType;
   final String? caption;
   final String createdAt;
@@ -353,6 +355,7 @@ class ProFeedPost {
     required this.authorHeadline,
     required this.imageUrl,
     this.audioUrl,
+    this.thumbnailUrl,
     required this.mediaType,
     required this.caption,
     required this.createdAt,
@@ -381,6 +384,7 @@ class ProFeedPost {
       authorHeadline: (json['authorHeadline'])?.toString(),
       imageUrl: (json['imageUrl'] ?? '').toString(),
       audioUrl: (json['audioUrl'])?.toString(),
+      thumbnailUrl: (json['thumbnailUrl'])?.toString(),
       mediaType: (json['mediaType'] ?? 'image').toString(),
       caption: (json['caption'])?.toString(),
       createdAt: (json['createdAt'] ?? '').toString(),

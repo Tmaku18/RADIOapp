@@ -164,6 +164,7 @@ export class DiscoveryController {
     @Query('sort') sort?: 'popularity' | 'songs' | 'recent',
     @Query('genre') genre?: string,
     @Query('seed') seed?: string,
+    @Query('includeListeners') includeListeners?: string,
   ) {
     const viewerUserId = user?.uid
       ? await this.tryUserId(user.uid)
@@ -200,6 +201,7 @@ export class DiscoveryController {
       lat: Number.isFinite(lat) ? lat : undefined,
       lng: Number.isFinite(lng) ? lng : undefined,
       radiusKm: radiusKmVal,
+      includeListeners: includeListeners === '1' || includeListeners === 'true',
     });
   }
 
@@ -747,6 +749,19 @@ export class DiscoveryController {
     }
 
     const extras = await this.feedExtras(userId, body, mediaType);
+    if (mediaType === 'video') {
+      const thumbnailUrl = cover
+        ? await this.uploads.uploadFeedPostMedia(cover, userId)
+        : null;
+      return this.discovery.createFeedPost({
+        authorUserId: userId,
+        imageUrl: uploadedUrl,
+        thumbnailUrl,
+        mediaType,
+        caption: body?.caption?.trim() || null,
+        ...extras,
+      });
+    }
     if (mediaType !== 'audio') {
       return this.discovery.createFeedPost({
         authorUserId: userId,
@@ -869,9 +884,13 @@ export class DiscoveryController {
 
     if (mediaType === 'video') {
       await this.screenFeedVideo(mediaUrl, path, durationSeconds);
+      const thumbnailUrl = cover
+        ? await this.uploads.uploadFeedPostMedia(cover, userId)
+        : null;
       return this.discovery.createFeedPost({
         authorUserId: userId,
         imageUrl: mediaUrl,
+        thumbnailUrl,
         mediaType,
         caption,
         ...extras,

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
 
@@ -127,6 +128,10 @@ class SongStoriesService {
     if (id.isEmpty) {
       throw Exception('Could not post that story.');
     }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('networx_song_stories_on', true);
+    } catch (_) {}
     SongStoriesRefresh.request();
     return id;
   }

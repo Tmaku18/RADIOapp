@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
+import { SquareCropDialog } from '@/components/profile/SquareCropDialog';
 
 const DEFAULT_SKILLS = [
   'artist',
@@ -80,6 +81,7 @@ export default function ProNetworxOnboardingPage() {
   const [loadingMe, setLoadingMe] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarCrop, setAvatarCrop] = useState<File | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [removingCover, setRemovingCover] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
@@ -247,9 +249,14 @@ export default function ProNetworxOnboardingPage() {
       return;
     }
     setError(null);
+    setAvatarCrop(file);
+  };
+
+  const uploadCroppedAvatar = async (cropped: File) => {
+    setAvatarCrop(null);
     setUploadingAvatar(true);
     try {
-      await usersApi.uploadProfilePhoto(file);
+      await usersApi.uploadProfilePhoto(cropped);
       await refreshProfile();
       await loadMe();
     } catch (err) {
@@ -479,6 +486,13 @@ export default function ProNetworxOnboardingPage() {
                           className="sr-only"
                           onChange={handleAvatarUpload}
                         />
+                        {avatarCrop ? (
+                          <SquareCropDialog
+                            file={avatarCrop}
+                            onCancel={() => setAvatarCrop(null)}
+                            onCropped={(cropped) => void uploadCroppedAvatar(cropped)}
+                          />
+                        ) : null}
                         <Button
                           type="button"
                           variant="outline"

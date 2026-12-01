@@ -48,6 +48,8 @@ export function SongStoriesBar({
 
   useEffect(() => {
     const onPosted = () => {
+      window.localStorage.setItem(PREF_KEY, 'on');
+      setEnabled(true);
       void load();
     };
     window.addEventListener('networx-stories-changed', onPosted);

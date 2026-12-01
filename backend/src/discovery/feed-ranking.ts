@@ -165,6 +165,26 @@ export function rerankFeed<T extends FeedRankInput & { score: number }>(
   return placed;
 }
 
+const OWN_POST_PIN_MS = 60 * 60 * 1000;
+
+/** The viewer's own posts from the last hour lead the feed, newest first. */
+export function pinFreshOwnPosts<
+  T extends { id: string; authorUserId: string; createdAt: string },
+>(posts: T[], viewerUserId: string | null | undefined, now = Date.now()): T[] {
+  if (!viewerUserId || posts.length < 2) return posts;
+  const fresh = posts.filter((post) => {
+    if (post.authorUserId !== viewerUserId) return false;
+    const age = now - new Date(post.createdAt).getTime();
+    return age >= -60_000 && age < OWN_POST_PIN_MS;
+  });
+  if (!fresh.length) return posts;
+  fresh.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+  const pinned = new Set(fresh.map((post) => post.id));
+  return [...fresh, ...posts.filter((post) => !pinned.has(post.id))];
+}
+
 export function decayMap(
   current: Record<string, number>,
   ageMs: number,

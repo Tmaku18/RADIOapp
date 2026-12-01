@@ -11,6 +11,7 @@ import {
 } from '@/lib/api';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { VideoGridStill } from '@/components/pro-networx/VideoGridStill';
 
 const PAGE_SIZE = 30;
 
@@ -207,23 +208,7 @@ function ExploreGrid({ posts }: { posts: DiscoverFeedPost[] }) {
           href={`/pro-networx/explore/${post.id}`}
           className="relative aspect-square overflow-hidden rounded-md bg-muted group"
         >
-          {post.mediaType === 'video' ? (
-            <video
-              src={post.imageUrl}
-              muted
-              playsInline
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : (
-            <Image
-              src={post.imageUrl}
-              alt={post.caption || 'Post'}
-              fill
-              sizes="(max-width: 640px) 33vw, 200px"
-              className="object-cover transition-transform duration-200 group-hover:scale-105"
-              unoptimized={shouldUnoptimize(post.imageUrl)}
-            />
-          )}
+          <VideoGridStill post={post} />
         </Link>
       ))}
     </div>

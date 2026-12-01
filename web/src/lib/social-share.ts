@@ -238,12 +238,30 @@ function coverRect(
   return { x: (width - w) / 2, y: (height - h) / 2, w, h };
 }
 
+/** iPhone, iPad, and iPadOS when it reports itself as a Mac. */
+export function isAppleTouchDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
+/**
+ * Front-camera frames painted onto a canvas arrive upside down on iOS.
+ * A horizontal mirror plus that half-turn is a vertical flip.
+ */
+export function selfieNeedsVerticalFlip(frontCamera: boolean): boolean {
+  return frontCamera && isAppleTouchDevice();
+}
+
 export function startMirrorLoop(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
+  options?: { frontCamera?: boolean },
 ): () => void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => undefined;
+  const flipVertical = selfieNeedsVerticalFlip(options?.frontCamera !== false);
   canvas.width = 720;
   canvas.height = 1280;
   let frame = 0;
@@ -252,8 +270,13 @@ export function startMirrorLoop(
     const sh = video.videoHeight || 1280;
     const fitted = coverRect(sw, sh, canvas.width, canvas.height);
     ctx.save();
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
+    if (flipVertical) {
+      ctx.translate(0, canvas.height);
+      ctx.scale(1, -1);
+    } else {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, fitted.x, fitted.y, fitted.w, fitted.h);
     ctx.restore();
     frame = requestAnimationFrame(draw);
@@ -291,6 +314,150 @@ async function drawStill(
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 36px sans-serif';
   ctx.fillText(title || 'NETWORX Radio', 48, 1180, 624);
+}
+
+/**
+ * Center-crops a short clip to [aspect] (width / height) and keeps its audio.
+ * Returns the original file when the picture is already that shape.
+ */
+export async function cropVideoFile(file: File, aspect: number): Promise<File> {
+  if (!Number.isFinite(aspect) || aspect <= 0.05) return file;
+  const url = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.src = url;
+  video.playsInline = true;
+  video.preload = 'auto';
+  try {
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve();
+      video.onerror = () => reject(new Error('Could not crop that clip.'));
+    });
+    const sw = video.videoWidth;
+    const sh = video.videoHeight;
+    if (sw < 2 || sh < 2) return file;
+    const current = sw / sh;
+    if (Math.abs(current - aspect) < 0.02) return file;
+    let sx = 0;
+    let sy = 0;
+    let cw = sw;
+    let ch = sh;
+    if (current > aspect) {
+      cw = Math.max(2, Math.round(sh * aspect));
+      sx = Math.max(0, Math.round((sw - cw) / 2));
+    } else {
+      ch = Math.max(2, Math.round(sw / aspect));
+      sy = Math.max(0, Math.round((sh - ch) / 2));
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = Math.max(2, Math.round(720 / aspect / 2) * 2);
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof canvas.captureStream !== 'function') return file;
+    const paint = () => {
+      ctx.drawImage(video, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+    };
+    paint();
+    const videoTrack = canvas.captureStream(30).getVideoTracks()[0];
+    if (!videoTrack) return file;
+    const audioCtx = new AudioContext();
+    await audioCtx.resume();
+    const element = audioCtx.createMediaElementSource(video);
+    const dest = audioCtx.createMediaStreamDestination();
+    element.connect(dest);
+    const audioTrack = dest.stream.getAudioTracks()[0];
+    const mixed = new MediaStream([
+      videoTrack,
+      ...(audioTrack ? [audioTrack] : []),
+    ]);
+    const mime = MediaRecorder.isTypeSupported('video/mp4')
+      ? 'video/mp4'
+      : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : 'video/webm';
+    const recorder = new MediaRecorder(mixed, { mimeType: mime });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    const done = new Promise<Blob>((resolve, reject) => {
+      recorder.onstop = () =>
+        resolve(new Blob(chunks, { type: recorder.mimeType || mime }));
+      recorder.onerror = () => reject(new Error('Could not crop that clip.'));
+    });
+    let frame = 0;
+    const draw = () => {
+      paint();
+      if (!video.ended) frame = requestAnimationFrame(draw);
+    };
+    video.currentTime = 0;
+    recorder.start(200);
+    await video.play();
+    draw();
+    const durationMs = Number.isFinite(video.duration)
+      ? Math.min(video.duration, 20) * 1000
+      : 16000;
+    await new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, durationMs + 800);
+      video.onended = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+    });
+    cancelAnimationFrame(frame);
+    if (recorder.state !== 'inactive') recorder.stop();
+    const blob = await done;
+    element.disconnect();
+    await audioCtx.close().catch(() => undefined);
+    if (blob.size < 1000) return file;
+    return blobToFile(blob);
+  } catch {
+    return file;
+  } finally {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** One JPEG frame from a clip, used as the portfolio tile. */
+export async function captureVideoPoster(file: File): Promise<File | null> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  try {
+    video.src = url;
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve();
+      video.onerror = () => reject(new Error('Could not read a frame'));
+    });
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    if (duration > 0.15) {
+      video.currentTime = Math.min(0.1, duration / 2);
+      await new Promise<void>((resolve) => {
+        video.onseeked = () => resolve();
+      });
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 720;
+    canvas.height = video.videoHeight || 1280;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((next) => resolve(next), 'image/jpeg', 0.82);
+    });
+    if (!blob || blob.size < 32) return null;
+    return new File([blob], 'networx-poster.jpg', { type: 'image/jpeg' });
+  } catch {
+    return null;
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
 }
 
 export async function recordStillWithAudio(input: {

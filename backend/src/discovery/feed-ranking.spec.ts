@@ -1,5 +1,6 @@
 import {
   feedEventDelta,
+  pinFreshOwnPosts,
   rerankFeed,
   scoreFeedCandidate,
   type FeedRankInput,
@@ -88,6 +89,20 @@ describe('feed ranking', () => {
     const ordered = rerankFeed(rows, 'seed-a');
     const authors = ordered.slice(0, 3).map((row) => row.authorId);
     expect(new Set(authors).size).toBeGreaterThan(1);
+  });
+
+  it('puts the viewer’s own post from the last hour first', () => {
+    const now = Date.parse('2026-06-01T12:00:00.000Z');
+    const ordered = pinFreshOwnPosts(
+      [
+        { id: 'old-hit', authorUserId: 'other', createdAt: '2026-06-01T11:50:00.000Z' },
+        { id: 'mine', authorUserId: 'me', createdAt: '2026-06-01T11:30:00.000Z' },
+        { id: 'older-mine', authorUserId: 'me', createdAt: '2026-05-01T11:30:00.000Z' },
+      ],
+      'me',
+      now,
+    );
+    expect(ordered.map((row) => row.id)).toEqual(['mine', 'old-hit', 'older-mine']);
   });
 
   it('buries a reported post', () => {

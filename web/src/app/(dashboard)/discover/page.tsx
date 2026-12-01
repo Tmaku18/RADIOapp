@@ -6,6 +6,7 @@ import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { discoveryApi, type DiscoverFeedPost, usersApi } from '@/lib/api';
+import { FEED_CHANGED } from '@/lib/feed-refresh';
 import { DEFAULT_STATION_ID } from '@/data/station-map';
 import { useAuth } from '@/contexts/AuthContext';
 import { requireAccount } from '@/lib/require-account';
@@ -264,6 +265,14 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     if (activeTab === 'feed') loadFeed(false);
+  }, [activeTab, loadFeed]);
+
+  useEffect(() => {
+    const onPosted = () => {
+      if (activeTab === 'feed') void loadFeed(false);
+    };
+    window.addEventListener(FEED_CHANGED, onPosted);
+    return () => window.removeEventListener(FEED_CHANGED, onPosted);
   }, [activeTab, loadFeed]);
 
   const handleCreatePost = async () => {

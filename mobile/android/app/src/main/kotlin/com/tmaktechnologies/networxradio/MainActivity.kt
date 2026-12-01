@@ -99,6 +99,34 @@ class MainActivity : AudioServiceFragmentActivity() {
             SOCIAL_CHANNEL,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "posterJpeg" -> {
+                    val videoPath = call.argument<String>("videoPath")
+                    if (videoPath.isNullOrBlank()) {
+                        result.error("bad_args", "Expected a video", null)
+                    } else {
+                        try {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            retriever.setDataSource(videoPath)
+                            val frame = retriever.getFrameAtTime(
+                                100_000,
+                                android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            ) ?: retriever.frameAtTime
+                            retriever.release()
+                            if (frame == null) {
+                                result.error("poster_failed", "Could not read a frame", null)
+                            } else {
+                                val out = File(cacheDir, "networx-poster-${System.currentTimeMillis()}.jpg")
+                                out.outputStream().use { stream ->
+                                    frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, stream)
+                                }
+                                frame.recycle()
+                                result.success(out.absolutePath)
+                            }
+                        } catch (error: Exception) {
+                            result.error("poster_failed", error.message ?: "Could not read a frame", null)
+                        }
+                    }
+                }
                 "makePlayable" -> {
                     val videoPath = call.argument<String>("videoPath")
                     if (videoPath.isNullOrBlank()) {
@@ -112,6 +140,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     val startMs = call.argument<Int>("startMs") ?: 0
                     val durationMs = call.argument<Int>("durationMs") ?: 15000
                     val videoStartMs = call.argument<Int>("videoStartMs") ?: 0
+                    val cropAspect = call.argument<Double>("cropAspect")?.toFloat() ?: 0f
                     val videoPath = call.argument<String>("videoPath")
                     val imagePath = call.argument<String>("imagePath")
                     if (audioPath.isNullOrBlank() ||
@@ -127,6 +156,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                             startMs,
                             durationMs,
                             if (videoPath.isNullOrBlank()) 0 else videoStartMs,
+                            cropAspect,
                         ) { path, error ->
                             if (path != null) result.success(path)
                             else result.error("mux_failed", error ?: "Could not add the song", null)

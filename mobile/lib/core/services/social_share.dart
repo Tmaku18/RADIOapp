@@ -47,8 +47,20 @@ class SocialShare {
   }
 
   /// Rewrite a camera recording into a file the player can open.
-  static Future<String> makePlayable(String videoPath) {
-    return _mux('makePlayable', {'videoPath': videoPath});
+  ///
+  /// [frontCamera] turns a radio selfie 180° after the sensor tag is baked
+  /// in, which is what leaves those takes upside down. [cropAspect] is
+  /// width/height; 0 keeps the full frame.
+  static Future<String> makePlayable(
+    String videoPath, {
+    bool frontCamera = false,
+    double cropAspect = 0,
+  }) {
+    return _mux('makePlayable', {
+      'videoPath': videoPath,
+      'frontCamera': frontCamera,
+      'cropAspect': cropAspect,
+    });
   }
 
   static Future<String> attachAudio({
@@ -57,6 +69,8 @@ class SocialShare {
     required int startMs,
     required int durationMs,
     int videoStartMs = 0,
+    bool frontCamera = false,
+    double cropAspect = 0,
   }) {
     return _mux('attachAudio', {
       'videoPath': videoPath,
@@ -64,7 +78,24 @@ class SocialShare {
       'startMs': startMs,
       'durationMs': durationMs,
       'videoStartMs': videoStartMs,
+      'frontCamera': frontCamera,
+      'cropAspect': cropAspect,
     });
+  }
+
+  /// One JPEG frame from a clip, for the portfolio tile. Null if it cannot be read.
+  static Future<File?> posterJpeg(String videoPath) async {
+    try {
+      final out = await _channel.invokeMethod<String>('posterJpeg', {
+        'videoPath': videoPath,
+      });
+      if (out == null || out.isEmpty) return null;
+      final file = File(out);
+      if (!await file.exists() || await file.length() < 32) return null;
+      return file;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<String> burnOverlay({

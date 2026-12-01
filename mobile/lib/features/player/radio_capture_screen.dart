@@ -228,6 +228,10 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
   _CapturePhase _phase = _CapturePhase.preparing;
   String? _error;
   File? _clip;
+  File? _rawClip;
+  bool _frontTake = true;
+  double _cropAspect = 0;
+  bool _cropping = false;
   bool _held = false;
   bool _released = false;
   bool _posting = false;
@@ -670,6 +674,8 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
         await cam.prepareForVideoRecording();
       } catch (_) {}
       await _configureSession();
+      _frontTake =
+          cam.description.lensDirection == CameraLensDirection.front;
       await cam.startVideoRecording();
       _recordStartedAt = DateTime.now();
       _recordProgress.value = 0;
@@ -719,6 +725,8 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     } catch (_) {}
     try {
       final recorded = await cam.stopVideoRecording();
+      _rawClip = File(recorded.path);
+      _cropAspect = 0;
       final elapsed = started == null
           ? Duration.zero
           : DateTime.now().difference(started);
@@ -738,6 +746,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
           audioPath: song.path,
           startMs: _recordStartMs,
           durationMs: _lengthFrom(_recordStartMs),
+          frontCamera: _frontTake,
         );
         clip = File(out);
       } catch (error) {
@@ -758,7 +767,10 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
 
   Future<File> _playableCopy(File recorded) async {
     try {
-      final cleaned = await SocialShare.makePlayable(recorded.path);
+      final cleaned = await SocialShare.makePlayable(
+        recorded.path,
+        frontCamera: _frontTake,
+      );
       final file = File(cleaned);
       if (await file.exists() && await file.length() > 1000) return file;
     } catch (_) {}
@@ -837,6 +849,8 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     final previous = _preview;
     _preview = null;
     _clip = null;
+    _rawClip = null;
+    _cropAspect = 0;
     _burned = null;
     _burnKey = null;
     _words.clear();
@@ -953,6 +967,53 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     return file;
   }
 
+  Future<void> _setCrop(double aspect) async {
+    final raw = _rawClip;
+    if (raw == null ||
+        _cropping ||
+        _posting ||
+        _postingStory ||
+        _applyingCredit) {
+      return;
+    }
+    if ((aspect - _cropAspect).abs() < 0.001) return;
+    setState(() {
+      _cropAspect = aspect;
+      _cropping = true;
+      _error = null;
+    });
+    try {
+      File clip;
+      try {
+        final song = await _songFile();
+        final out = await SocialShare.attachAudio(
+          videoPath: raw.path,
+          audioPath: song.path,
+          startMs: _recordStartMs,
+          durationMs: _lengthFrom(_recordStartMs),
+          frontCamera: _frontTake,
+          cropAspect: aspect,
+        );
+        clip = File(out);
+      } catch (_) {
+        final cleaned = await SocialShare.makePlayable(
+          raw.path,
+          frontCamera: _frontTake,
+          cropAspect: aspect,
+        );
+        clip = File(cleaned);
+      }
+      _burned = null;
+      _burnKey = null;
+      await _showClip(clip);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _friendly(error));
+    } finally {
+      if (mounted) setState(() => _cropping = false);
+    }
+  }
+
   Future<void> _post() async {
     if (_clip == null || _posting || _applyingCredit) return;
     setState(() {
@@ -962,10 +1023,12 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     });
     try {
       final file = await _clipWithCredit();
+      final cover = await SocialShare.posterJpeg(file.path);
       await ProNetworxService().createFeedPostViaStorage(
         file,
         caption: _feedCaption,
         kind: FeedMediaKind.video,
+        cover: cover,
       );
       if (!mounted) return;
       SocialFeedRefresh.request();
@@ -1446,6 +1509,32 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final option in const [
+              (0.0, 'Original'),
+              (0.8, '4:5'),
+              (1.0, 'Square'),
+            ])
+              ChoiceChip(
+                label: Text(option.$2),
+                selected: (_cropAspect - option.$1).abs() < 0.001,
+                onSelected: _posting || _postingStory || _cropping
+                    ? null
+                    : (_) => unawaited(_setCrop(option.$1)),
+              ),
+          ],
+        ),
+        if (_cropping)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Cropping…',
+              style: TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+          ),
         const SizedBox(height: 8),
         FilledButton(
           onPressed: _posting || _postingStory ? null : _post,

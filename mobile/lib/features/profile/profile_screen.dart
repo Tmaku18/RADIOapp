@@ -1,8 +1,6 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/auth/role_helpers.dart';
@@ -18,6 +16,7 @@ import '../../core/navigation/home_tab_intent.dart';
 import '../../core/utils/image_crop_picker.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../account/delete_account_flow.dart';
+import '../pro_networx/widgets/feed_video_tile.dart';
 import '../../widgets/states/app_states.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -335,11 +334,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _pickAndUploadAvatar() async {
     if (_isUploadingAvatar) return;
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-
-    final file = File(picked.path);
+    final file = await ImageCropPicker.pickAndCrop(
+      context: context,
+      aspectRatio: ImageCropPicker.squareAspect,
+      title: 'Crop profile photo',
+    );
+    if (file == null || !mounted) return;
     final sizeBytes = await file.length();
     if (sizeBytes > 15 * 1024 * 1024) {
       if (!mounted) return;
@@ -1269,23 +1269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(8),
                                         child: post.mediaType == 'video'
-                                            ? ColoredBox(
-                                                color: Colors.black87,
-                                                child: Stack(
-                                                  fit: StackFit.expand,
-                                                  children: [
-                                                    // Videos don't have poster frames in storage;
-                                                    // show a play affordance so the grid stays light.
-                                                    const Center(
-                                                      child: Icon(
-                                                        Icons.play_circle_outline,
-                                                        color: Colors.white70,
-                                                        size: 28,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              )
+                                            ? feedVideoTile(post)
                                             : CachedNetworkImage(
                                                 imageUrl: post.imageUrl,
                                                 fit: BoxFit.cover,

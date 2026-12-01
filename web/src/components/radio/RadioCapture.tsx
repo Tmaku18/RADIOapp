@@ -12,7 +12,13 @@ import {
   stationShareLead,
   stationShareText,
 } from '@/lib/radio-share';
-import { startLiveSongRecording, startMirrorLoop } from '@/lib/social-share';
+import { notifyFeedChanged } from '@/lib/feed-refresh';
+import {
+  captureVideoPoster,
+  cropVideoFile,
+  startLiveSongRecording,
+  startMirrorLoop,
+} from '@/lib/social-share';
 import {
   ArtistCreditOverlay,
   ArtistCreditTray,
@@ -111,6 +117,7 @@ export function RadioCaptureDialog({
   const pressGen = useRef(0);
   const recordingFlag = useRef(false);
   const [aspect, setAspect] = useState<number | null>(null);
+  const [crop, setCrop] = useState<'original' | '4:5' | 'square'>('original');
   const [caption, setCaption] = useState(() => songLine(track));
   const burned = useRef<{ key: string; file: File } | null>(null);
 
@@ -130,7 +137,7 @@ export function RadioCaptureDialog({
     if (pb && !pb.state.isMuted && pb.state.source === 'radio') {
       void pb.actions.softResume();
     }
-    drawStop.current = startMirrorLoop(video, canvas);
+    drawStop.current = startMirrorLoop(video, canvas, { frontCamera: true });
     return () => {
       drawStop.current?.();
       if (stopTimer.current != null) window.clearTimeout(stopTimer.current);
@@ -149,7 +156,7 @@ export function RadioCaptureDialog({
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
     drawStop.current?.();
-    drawStop.current = startMirrorLoop(video, canvas);
+    drawStop.current = startMirrorLoop(video, canvas, { frontCamera: true });
   };
 
   const finish = async (handle: { stop: () => Promise<File> }) => {
@@ -259,6 +266,7 @@ export function RadioCaptureDialog({
     setDraft(null);
     burned.current = null;
     setAspect(null);
+    setCrop('original');
     setPhase('ready');
     setProgress(0);
     restartPreview();
@@ -267,15 +275,22 @@ export function RadioCaptureDialog({
   const wordKey = words
     .map((word) => `${word.text}@${word.x.toFixed(3)},${word.y.toFixed(3)},${word.scale.toFixed(2)}`)
     .join(';');
-  const creditKey = `${creditStyle}|${creditX.toFixed(3)}|${creditY.toFixed(3)}|${creditScale.toFixed(2)}|${wordKey}`;
+  const creditKey = `${crop}|${creditStyle}|${creditX.toFixed(3)}|${creditY.toFixed(3)}|${creditScale.toFixed(2)}|${wordKey}`;
   const hasMarks = creditStyle != null || words.length > 0;
+  const cropAspect = crop === 'square' ? 1 : crop === '4:5' ? 4 / 5 : null;
 
   const clipWithCredit = async () => {
     if (!clip) throw new Error('Record a clip first.');
-    if (!hasMarks) return clip.file;
+    if (cropAspect == null && !hasMarks) return clip.file;
     if (burned.current?.key === creditKey) return burned.current.file;
-    const file = await burnArtistCredit(
-      clip.file,
+    let file = clip.file;
+    if (cropAspect != null) file = await cropVideoFile(file, cropAspect);
+    if (!hasMarks) {
+      burned.current = { key: creditKey, file };
+      return file;
+    }
+    file = await burnArtistCredit(
+      file,
       creditStyle
         ? {
             style: creditStyle,
@@ -333,6 +348,7 @@ export function RadioCaptureDialog({
         caption: artist ? `${track.title} — ${artist}` : track.title,
       });
       if (!created.data?.id) throw new Error('Could not post that story.');
+      window.localStorage.setItem('networx.songStories', 'on');
       window.dispatchEvent(new Event('networx-stories-changed'));
       toast.success(
         storyVisibility === 'hidden'
@@ -359,7 +375,9 @@ export function RadioCaptureDialog({
     try {
       const file = await clipWithCredit();
       const typed = caption.trim();
-      await discoveryApi.createFeedPost(file, typed || songLine(track));
+      const cover = await captureVideoPoster(file);
+      await discoveryApi.createFeedPost(file, typed || songLine(track), cover);
+      notifyFeedChanged();
       toast.success('Posted to your feed with this song.');
     } catch {
       setError('Could not post that clip. Sign in if you have not, then try again.');
@@ -379,7 +397,16 @@ export function RadioCaptureDialog({
           <div className="flex h-full w-full items-center justify-center">
             <div
               className="relative h-full max-w-full"
-              style={{ aspectRatio: aspect && aspect > 0 ? String(aspect) : '9 / 16' }}
+              style={{
+                aspectRatio:
+                  crop === 'square'
+                    ? '1 / 1'
+                    : crop === '4:5'
+                      ? '4 / 5'
+                      : aspect && aspect > 0
+                        ? String(aspect)
+                        : '9 / 16',
+              }}
               onPointerDown={(event) => {
                 const target = event.target as HTMLElement;
                 if (target.dataset.stage !== '1') return;
@@ -407,7 +434,7 @@ export function RadioCaptureDialog({
                 autoPlay
                 loop
                 playsInline
-                className="h-full w-full bg-black object-contain"
+                className={`h-full w-full bg-black ${crop === 'original' ? 'object-contain' : 'object-cover'}`}
                 onLoadedMetadata={(event) => {
                   const item = event.currentTarget;
                   item.muted = false;
@@ -559,6 +586,32 @@ export function RadioCaptureDialog({
             >
               {reviewPlaying ? 'Pause' : 'Play clip'}
             </button>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['original', 'Original'],
+                  ['4:5', '4:5'],
+                  ['square', 'Square'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={posting || postingStory || preparing}
+                  onClick={() => {
+                    burned.current = null;
+                    setCrop(value);
+                  }}
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    crop === value
+                      ? 'border-cyan-300 bg-cyan-300/20 text-cyan-100'
+                      : 'border-white/20 text-white/80'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <ArtistCreditTray
               style={creditStyle}
               disabled={posting || postingStory || preparing}
