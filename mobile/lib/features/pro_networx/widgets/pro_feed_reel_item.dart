@@ -13,6 +13,7 @@ import '../../../core/navigation/app_routes.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/pro_networx_service.dart';
 import '../../../core/services/users_service.dart';
+import '../../../widgets/keyboard_dismiss.dart';
 import '../../../widgets/safety/report_block_sheet.dart';
 import 'pro_network_paywall_sheet.dart';
 import 'feed_post_likes_sheet.dart';
@@ -242,15 +243,18 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: false,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => _ReelCommentsSheet(
-        post: widget.post,
-        myUserId: _myUserId,
-        service: _service,
-        onCountChanged: () {
-          if (mounted) setState(() {});
-          widget.onChange(widget.post);
-        },
+      builder: (ctx) => KeepSheetWhileTyping(
+        child: _ReelCommentsSheet(
+          post: widget.post,
+          myUserId: _myUserId,
+          service: _service,
+          onCountChanged: () {
+            if (mounted) setState(() {});
+            widget.onChange(widget.post);
+          },
+        ),
       ),
     );
   }
@@ -362,9 +366,10 @@ class _ProFeedReelItemState extends State<ProFeedReelItem> {
               GestureDetector(
                 onTap: () {
                   widget.onEvent?.call('profile_open');
-                  Navigator.of(
-                    context,
-                  ).pushNamed(AppRoutes.proProfile, arguments: post.authorUserId);
+                  Navigator.of(context).pushNamed(
+                    AppRoutes.proProfile,
+                    arguments: post.authorUserId,
+                  );
                 },
                 child: Row(
                   children: [

@@ -41,6 +41,7 @@ import '../../core/theme/dimension_tokens.dart';
 import '../../core/theme/networx_tokens.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
+import '../../widgets/keyboard_dismiss.dart';
 import '../dimension/floating_album_scene.dart';
 import 'widgets/butterfly_swarm_backdrop.dart';
 import 'widgets/frequency_visualizer.dart';
@@ -1756,32 +1757,57 @@ class _PlayerScreenState extends State<PlayerScreen>
     showModalBottomSheet<void>(
       context: providerContext,
       isScrollControlled: true,
-      showDragHandle: true,
+      // The handle lives inside [KeepSheetWhileTyping]. The framework handle
+      // sits outside that guard and would still close the room on a swipe
+      // that is only meant to drop the keyboard.
+      showDragHandle: false,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return ChangeNotifierProvider.value(
-          value: chatService,
-          child: SafeArea(
-            child: SizedBox(
-              height: MediaQuery.of(context).size.height * 0.78,
-              child:
-                  ValueListenableBuilder<
-                    ({String? id, String? title, String? artist})
-                  >(
-                    valueListenable: _roomSong,
-                    builder: (context, song, _) {
-                      return ChatPanel(
-                        currentSongId: song.id,
-                        currentSongTitle: song.title,
-                        currentSongArtist: song.artist,
-                        currentRadioId: _radioId,
-                        showThreadToggle: true,
-                        isExpanded: true,
-                        fillHeightWhenExpanded: true,
-                        expandedHeight: 9999,
-                      );
-                    },
-                  ),
+        final scheme = Theme.of(context).colorScheme;
+        return KeepSheetWhileTyping(
+          child: ChangeNotifierProvider.value(
+            value: chatService,
+            child: SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.78,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: scheme.onSurfaceVariant.withValues(
+                            alpha: 0.45,
+                          ),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child:
+                          ValueListenableBuilder<
+                            ({String? id, String? title, String? artist})
+                          >(
+                            valueListenable: _roomSong,
+                            builder: (context, song, _) {
+                              return ChatPanel(
+                                currentSongId: song.id,
+                                currentSongTitle: song.title,
+                                currentSongArtist: song.artist,
+                                currentRadioId: _radioId,
+                                showThreadToggle: true,
+                                isExpanded: true,
+                                fillHeightWhenExpanded: true,
+                                expandedHeight: 9999,
+                              );
+                            },
+                          ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         );
