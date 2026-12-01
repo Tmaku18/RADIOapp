@@ -132,20 +132,28 @@ class _DiscoveryScreenState extends State<DiscoveryScreen>
     setState(() => _artistScope = scope);
   }
 
-  Future<void> _onAppBarRefresh() async {
-    switch (_tabController.index) {
-      case 0:
-        await _swipeKey.currentState?.reshuffleFeed();
-        return;
-      case 1:
-        await _likedArtistsKey.currentState?.reload();
-        return;
-      case 2:
-        await _libraryKey.currentState?.reload();
-        return;
-      default:
-        return;
-    }
+  Future<void> _onResetPreferences() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset preferences?'),
+        content: const Text(
+          'This clears your genre filter and what Discover has learned from your swipes. Skipped clips come back. Likes you already saved stay in your library.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _swipeKey.currentState?.resetPreferences();
   }
 
   @override
@@ -176,9 +184,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen>
           ),
           actions: [
             IconButton(
-              onPressed: _onAppBarRefresh,
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
+              onPressed: _onResetPreferences,
+              tooltip: 'Reset preferences',
+              icon: const Icon(Icons.restart_alt),
             ),
           ],
         ),

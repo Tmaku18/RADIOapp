@@ -175,6 +175,15 @@ class DiscoverAudioTabState extends State<DiscoverAudioTab>
   /// App-bar / pull-to-refresh: reshuffle the full remaining Discover deck.
   Future<void> reshuffleFeed() => _loadPage(append: false);
 
+  /// Clear the genre filter and the taste Discover learned from swipes.
+  Future<void> resetPreferences() async {
+    setState(() => _selectedGenres = const []);
+    try {
+      await _service.saveSelectedGenres(const []);
+    } catch (_) {}
+    await _resetDeck('full_reset');
+  }
+
   Future<void> _loadPage({required bool append}) async {
     if (!append) {
       // New seed every refresh re-ranks the remaining clip list.
