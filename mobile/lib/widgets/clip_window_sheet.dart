@@ -109,6 +109,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   Timer? _playheadTimer;
   bool _finishing = false;
   bool _heardInsideWindow = false;
+  double _edgePointer = 0;
 
   double _duration = 0;
   double _start = 0;
@@ -299,6 +300,43 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
       e = dur;
       if (e - s < _minLen) s = (e - _minLen).clamp(0, e).toDouble();
       if (e - s > _maxLen) s = e - _maxLen;
+    }
+    _start = s;
+    _end = e;
+    _syncText();
+  }
+
+  /// Move only the start edge. The end stays put until the min or max length.
+  void _moveStartEdge(double raw) {
+    final minLen = _minLen.toDouble();
+    final maxLen = _maxLen.toDouble();
+    var e = _end;
+    var s = clipRoundHalf(raw);
+    if (s < 0) s = 0;
+    if (e - s > maxLen) s = e - maxLen;
+    if (e - s < minLen) s = e - minLen;
+    if (s < 0) {
+      s = 0;
+      if (e < minLen) e = minLen;
+    }
+    _start = s;
+    _end = e;
+    _syncText();
+  }
+
+  /// Move only the end edge. The start stays put until the min or max length.
+  void _moveEndEdge(double raw) {
+    final dur = _duration;
+    final minLen = _minLen.toDouble();
+    final maxLen = _maxLen.toDouble();
+    var s = _start;
+    var e = clipRoundHalf(raw);
+    if (e < s + minLen) e = s + minLen;
+    if (e > s + maxLen) e = s + maxLen;
+    if (dur > 0 && e > dur) {
+      e = dur;
+      if (e - s < minLen) s = (e - minLen).clamp(0, e).toDouble();
+      if (e - s > maxLen) s = e - maxLen;
     }
     _start = s;
     _end = e;
@@ -554,7 +592,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 36,
+          height: 44,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final w = constraints.maxWidth;
@@ -584,20 +622,6 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
                       ),
                     ),
                   ),
-                  // Start edge
-                  Positioned(
-                    left: windowLeft - 1,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(width: 2, color: kClipStartColor),
-                  ),
-                  // End edge
-                  Positioned(
-                    left: (windowLeft + windowWidth - 1).clamp(0.0, w - 2),
-                    top: 0,
-                    bottom: 0,
-                    child: Container(width: 2, color: kClipEndColor),
-                  ),
                   // Moving playhead
                   Positioned(
                     left: (playX - 7).clamp(0.0, w - 14),
@@ -624,12 +648,83 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
                       ),
                     ),
                   ),
+                  _timelineHandle(
+                    startEdge: true,
+                    centerX: windowLeft,
+                    width: w,
+                    color: kClipStartColor,
+                  ),
+                  _timelineHandle(
+                    startEdge: false,
+                    centerX: windowLeft + windowWidth,
+                    width: w,
+                    color: kClipEndColor,
+                  ),
                 ],
               );
             },
           ),
         ),
       ],
+    );
+  }
+
+  Widget _timelineHandle({
+    required bool startEdge,
+    required double centerX,
+    required double width,
+    required Color color,
+  }) {
+    // The grab area sits outside the window so the two edges do not cover
+    // each other when the clip is still short.
+    const hit = 44.0;
+    const grip = 14.0;
+    final rawLeft = startEdge ? centerX - hit : centerX;
+    final maxLeft = width - hit;
+    final left = maxLeft <= 0 ? 0.0 : rawLeft.clamp(0.0, maxLeft);
+    final gripLeft = (centerX - left - grip / 2).clamp(0.0, hit - grip);
+    return Positioned(
+      left: left,
+      top: 0,
+      bottom: 0,
+      width: hit,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) {
+          unawaited(_pausePreviewKeepSession());
+          _edgePointer = startEdge ? _start : _end;
+        },
+        onHorizontalDragUpdate: (details) {
+          if (width <= 0) return;
+          final total = _timelineTotal <= 0 ? 1.0 : _timelineTotal;
+          _edgePointer += details.delta.dx / width * total;
+          setState(() {
+            if (startEdge) {
+              _moveStartEdge(_edgePointer);
+            } else {
+              _moveEndEdge(_edgePointer);
+            }
+          });
+        },
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: gripLeft,
+              top: 4,
+              child: Container(
+                width: grip,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -771,8 +866,8 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
               ),
               Text(
                 _duration > 0
-                    ? 'Track length: ${clipFmtTime(_duration)} · drag green to move the window'
-                    : 'Choose where the clip starts and how long it runs.',
+                    ? 'Track length: ${clipFmtTime(_duration)}. Drag the green and red edges to change the length, up to ${_maxLen}s. The slider moves the window.'
+                    : 'Drag the green and red edges to change how long the clip is.',
                 style: TextStyle(color: surfaces.textMuted, fontSize: 12),
               ),
               if (_previewActive) ...[

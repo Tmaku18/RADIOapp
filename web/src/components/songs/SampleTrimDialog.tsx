@@ -83,6 +83,8 @@ type Props = {
 export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
   const playback = usePlaybackOptional();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<'start' | 'end' | null>(null);
   const pollRef = useRef<number | null>(null);
   const heardRef = useRef(false);
   const didSoftPauseRadioRef = useRef(false);
@@ -123,8 +125,33 @@ export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
 
   /** Clamp the start/end pair so the window stays 5–30s and inside the track. */
   const applyWindow = useCallback(
-    (nextStart: number, nextEnd: number, opts?: { keepLength?: boolean }) => {
+    (nextStart: number, nextEnd: number, opts?: { keepLength?: boolean; lock?: 'start' | 'end' }) => {
       const dur = duration || 0;
+      if (opts?.lock === 'end' || opts?.lock === 'start') {
+        let s = opts.lock === 'end' ? roundHalf(nextStart) : startRef.current;
+        let e = opts.lock === 'start' ? roundHalf(nextEnd) : endRef.current;
+        if (s < 0) s = 0;
+        if (e - s < MIN_SAMPLE) {
+          if (opts.lock === 'end') s = e - MIN_SAMPLE;
+          else e = s + MIN_SAMPLE;
+        }
+        if (e - s > MAX_SAMPLE) {
+          if (opts.lock === 'end') s = e - MAX_SAMPLE;
+          else e = s + MAX_SAMPLE;
+        }
+        if (s < 0) s = 0;
+        if (dur > 0 && e > dur) {
+          e = dur;
+          if (e - s < MIN_SAMPLE) s = Math.max(0, e - MIN_SAMPLE);
+          if (e - s > MAX_SAMPLE) s = e - MAX_SAMPLE;
+        }
+        setStart(s);
+        setEnd(e);
+        setStartText(fmt(s));
+        setEndText(fmt(e));
+        if (audioRef.current) audioRef.current.currentTime = s;
+        return { s, e };
+      }
       const upperStart = dur > 0 ? Math.max(0, dur - MIN_SAMPLE) : Infinity;
       let s = Math.max(0, Math.min(roundHalf(nextStart), upperStart));
 
@@ -361,18 +388,51 @@ export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
         ) : (
           <div className="space-y-4">
             {/* Visual track with highlighted sample window */}
-            <div className="relative h-10 w-full rounded-md bg-muted">
+            <div ref={trackRef} className="relative h-10 w-full rounded-md bg-muted">
               <div
                 className="absolute top-0 h-full rounded-md bg-green-500/30"
                 style={{
-                  left: `${(start / total) * 100}%`,
-                  width: `${(Math.min(sampleLength, total) / total) * 100}%`,
+                  left: `${(start / Math.max(total, 0.001)) * 100}%`,
+                  width: `${(Math.min(sampleLength, total) / Math.max(total, 0.001)) * 100}%`,
                 }}
               />
               <div
-                className="absolute top-0 h-full w-0.5 bg-foreground"
-                style={{ left: `${(current / total) * 100}%` }}
+                className="pointer-events-none absolute top-0 h-full w-0.5 bg-foreground"
+                style={{ left: `${(current / Math.max(total, 0.001)) * 100}%` }}
               />
+              {(['start', 'end'] as const).map((edge) => (
+                <button
+                  key={edge}
+                  type="button"
+                  aria-label={edge === 'start' ? 'Drag clip start' : 'Drag clip end'}
+                  className={`absolute top-0 z-10 h-full w-3.5 -translate-x-1/2 cursor-ew-resize touch-none rounded-sm border-2 border-white p-0 ${
+                    edge === 'start' ? 'bg-green-500' : 'bg-red-500'
+                  }`}
+                  style={{
+                    left: `${((edge === 'start' ? start : end) / Math.max(total, 0.001)) * 100}%`,
+                  }}
+                  onPointerDown={(event) => {
+                    dragRef.current = edge;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    pause();
+                  }}
+                  onPointerMove={(event) => {
+                    if (dragRef.current !== edge || !trackRef.current) return;
+                    const rect = trackRef.current.getBoundingClientRect();
+                    const frac =
+                      rect.width <= 0 ? 0 : (event.clientX - rect.left) / rect.width;
+                    const seconds = Math.max(0, Math.min(1, frac)) * total;
+                    if (edge === 'start') applyWindow(seconds, endRef.current, { lock: 'end' });
+                    else applyWindow(startRef.current, seconds, { lock: 'start' });
+                  }}
+                  onPointerUp={() => {
+                    dragRef.current = null;
+                  }}
+                  onPointerCancel={() => {
+                    dragRef.current = null;
+                  }}
+                />
+              ))}
             </div>
 
             {/* Fine-tuning: start / end text inputs */}
