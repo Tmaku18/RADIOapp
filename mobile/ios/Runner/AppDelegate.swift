@@ -378,8 +378,6 @@ private enum ClipMux {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         let visual: URL
-        let spinMirror = videoPath?.isEmpty == false && mirror
-        let spinFlip = videoPath?.isEmpty == false && flipVertical
         if let videoPath, !videoPath.isEmpty {
           visual = URL(fileURLWithPath: videoPath)
         } else if let imagePath, !imagePath.isEmpty {
@@ -396,8 +394,8 @@ private enum ClipMux {
           startMs: startMs,
           durationMs: durationMs,
           videoStartMs: videoPath?.isEmpty == false ? videoStartMs : 0,
-          mirror: spinMirror,
-          flipVertical: spinFlip,
+          mirror: mirror,
+          flipVertical: flipVertical,
           cropAspect: cropAspect
         )
         DispatchQueue.main.async { completion(.success(out.path)) }

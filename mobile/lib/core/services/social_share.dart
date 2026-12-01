@@ -117,12 +117,18 @@ class SocialShare {
     required String audioPath,
     required int startMs,
     required int durationMs,
+    bool mirror = false,
+    bool flipVertical = false,
+    double cropAspect = 0,
   }) {
     return _mux('imageWithAudio', {
       'imagePath': imagePath,
       'audioPath': audioPath,
       'startMs': startMs,
       'durationMs': durationMs,
+      'mirror': mirror,
+      'flipVertical': flipVertical,
+      'cropAspect': cropAspect,
     });
   }
 

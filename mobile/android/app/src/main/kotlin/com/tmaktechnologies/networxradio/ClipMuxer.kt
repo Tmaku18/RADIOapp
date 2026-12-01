@@ -102,9 +102,8 @@ object ClipMuxer {
             }
 
             val keepMic = videoPath != null && hasAudio(visualFile)
-            val pictureEffects =
-                if (videoPath != null) videoEffects(mirror, flipVertical, cropAspect) else emptyList()
-            val visual = if (videoPath != null) {
+            val pictureEffects = videoEffects(mirror, flipVertical, cropAspect)
+            val visual = if (!videoPath.isNullOrBlank()) {
                 EditedMediaItem.Builder(
                     MediaItem.Builder()
                         .setUri(Uri.fromFile(visualFile))
@@ -126,7 +125,10 @@ object ClipMuxer {
                         .setMimeType(imageMime(visualFile.name))
                         .setImageDurationMs(clip)
                         .build(),
-                ).setFrameRate(30).build()
+                )
+                    .setFrameRate(30)
+                    .setEffects(Effects(emptyList(), pictureEffects))
+                    .build()
             }
             val audio = EditedMediaItem.Builder(
                 MediaItem.Builder()

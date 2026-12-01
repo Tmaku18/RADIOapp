@@ -229,6 +229,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
   String? _error;
   File? _clip;
   File? _rawClip;
+  bool _rawIsPhoto = false;
   bool _mirror = false;
   bool _flipVertical = false;
   bool _torch = false;
@@ -502,11 +503,10 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
       try {
         await camera.lockCaptureOrientation(DeviceOrientation.portraitUp);
       } catch (_) {}
-      final front = chosen.lensDirection == CameraLensDirection.front;
-      // iOS writes the front camera upside down. Android already mirrors the
-      // viewfinder in Flutter, so that mirror has to be baked into the file.
-      _flipVertical = front && Platform.isIOS;
-      _mirror = front && Platform.isAndroid;
+      // The plugin already shows the selfie right side up. Flipping it here
+      // turned the viewfinder over, then the export flipped the saved picture.
+      _flipVertical = false;
+      _mirror = false;
       _torch = false;
       try {
         await camera.setFlashMode(FlashMode.off);
@@ -650,6 +650,11 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     try {
       await _captureSongMoment();
       final shot = await cam.takePicture();
+      _rawClip = File(shot.path);
+      _rawIsPhoto = true;
+      _mirror = false;
+      _flipVertical = false;
+      _cropAspect = 0;
       try {
         final song = await _songFile();
         final out = await SocialShare.imageWithAudio(
@@ -658,6 +663,9 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
           startMs: _startMs,
           durationMs: _lengthFrom(_startMs),
         );
+        _bakedMirror = false;
+        _bakedFlip = false;
+        _bakedAspect = 0;
         await _showClip(File(out));
       } catch (error) {
         if (!mounted) return;
@@ -743,6 +751,9 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     try {
       final recorded = await cam.stopVideoRecording();
       _rawClip = File(recorded.path);
+      _rawIsPhoto = false;
+      _mirror = false;
+      _flipVertical = false;
       _cropAspect = 0;
       final elapsed = started == null
           ? Duration.zero
@@ -763,8 +774,6 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
           audioPath: song.path,
           startMs: _recordStartMs,
           durationMs: _lengthFrom(_recordStartMs),
-          mirror: _mirror,
-          flipVertical: _flipVertical,
         );
         clip = File(out);
       } catch (error) {
@@ -788,11 +797,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
 
   Future<File> _playableCopy(File recorded) async {
     try {
-      final cleaned = await SocialShare.makePlayable(
-        recorded.path,
-        mirror: _mirror,
-        flipVertical: _flipVertical,
-      );
+      final cleaned = await SocialShare.makePlayable(recorded.path);
       final file = File(cleaned);
       if (await file.exists() && await file.length() > 1000) return file;
     } catch (_) {}
@@ -872,10 +877,13 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     _preview = null;
     _clip = null;
     _rawClip = null;
+    _rawIsPhoto = false;
+    _mirror = false;
+    _flipVertical = false;
     _cropAspect = 0;
     _bakedAspect = 0;
-    _bakedMirror = _mirror;
-    _bakedFlip = _flipVertical;
+    _bakedMirror = false;
+    _bakedFlip = false;
     _burned = null;
     _burnKey = null;
     _words.clear();
@@ -1051,17 +1059,28 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
       File clip;
       try {
         final song = await _songFile();
-        final out = await SocialShare.attachAudio(
-          videoPath: raw.path,
-          audioPath: song.path,
-          startMs: _recordStartMs,
-          durationMs: _lengthFrom(_recordStartMs),
-          mirror: nextMirror,
-          flipVertical: nextFlip,
-          cropAspect: nextAspect,
-        );
+        final out = _rawIsPhoto
+            ? await SocialShare.imageWithAudio(
+                imagePath: raw.path,
+                audioPath: song.path,
+                startMs: _recordStartMs,
+                durationMs: _lengthFrom(_recordStartMs),
+                mirror: nextMirror,
+                flipVertical: nextFlip,
+                cropAspect: nextAspect,
+              )
+            : await SocialShare.attachAudio(
+                videoPath: raw.path,
+                audioPath: song.path,
+                startMs: _recordStartMs,
+                durationMs: _lengthFrom(_recordStartMs),
+                mirror: nextMirror,
+                flipVertical: nextFlip,
+                cropAspect: nextAspect,
+              );
         clip = File(out);
       } catch (_) {
+        if (_rawIsPhoto) rethrow;
         final cleaned = await SocialShare.makePlayable(
           raw.path,
           mirror: nextMirror,
@@ -1392,8 +1411,6 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                     ? CameraStage(
                         key: _stageKey,
                         controller: cam,
-                        mirror: _mirror,
-                        flipVertical: _flipVertical,
                       )
                     : const Center(child: CircularProgressIndicator()),
                 if (_phase == _CapturePhase.review &&
@@ -1482,29 +1499,6 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                       Icons.flip_camera_ios_rounded,
                       color: Colors.white,
                       size: 28,
-                    ),
-                  ),
-                if (_phase == _CapturePhase.ready)
-                  IconButton(
-                    onPressed: () => setState(() => _mirror = !_mirror),
-                    tooltip: _mirror ? 'Mirror on' : 'Mirror',
-                    icon: Icon(
-                      Icons.flip,
-                      color: _mirror ? const Color(0xFFFFC857) : Colors.white,
-                      size: 26,
-                    ),
-                  ),
-                if (_phase == _CapturePhase.ready)
-                  IconButton(
-                    onPressed: () =>
-                        setState(() => _flipVertical = !_flipVertical),
-                    tooltip: _flipVertical ? 'Flip on' : 'Flip',
-                    icon: Icon(
-                      Icons.swap_vert,
-                      color: _flipVertical
-                          ? const Color(0xFFFFC857)
-                          : Colors.white,
-                      size: 26,
                     ),
                   ),
                 IconButton(
