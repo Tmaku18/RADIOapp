@@ -7,7 +7,11 @@ import {
   OnModuleInit,
   BadRequestException,
 } from '@nestjs/common';
-import { signSongAudioUrl } from '../common/song-audio.util';
+import {
+  SIGNED_URL_REFRESH_MARGIN_MS,
+  signSongAudioUrl,
+  signedGetExpiresAtMs,
+} from '../common/song-audio.util';
 import { getSupabaseClient } from '../config/supabase.config';
 import { directQuery, getDirectPool } from '../config/postgres.config';
 import { PushNotificationService } from '../push-notifications/push-notification.service';
@@ -299,13 +303,6 @@ export class RadioService implements OnModuleInit, OnModuleDestroy {
   private liveBroadcastCache: { value: boolean; at: number } | null = null;
   private readonly liveBroadcastCacheTtlMs = 30 * 1000;
 
-  private readonly signedUrlCache = new Map<
-    string,
-    { value: string; at: number }
-  >();
-  // Signed URLs issued for 60 min; refresh before expiry.
-  private readonly signedUrlCacheTtlMs = 50 * 60 * 1000;
-
   private readonly listenerCountCache = new Map<
     string,
     { value: number; at: number }
@@ -475,7 +472,7 @@ export class RadioService implements OnModuleInit, OnModuleDestroy {
     // Redis is unreachable, so there is nothing cheap to verify against. Keep
     // serving the snapshot: a database outage should still leave listeners with
     // audio, which is the whole reason this cache exists.
-    if (live === undefined) return cached;
+    if (live === undefined) return this.withFreshAudioUrl(radioId, cached);
 
     if (!live?.songId) {
       this.invalidateTrackSnapshot(radioId);
@@ -494,7 +491,27 @@ export class RadioService implements OnModuleInit, OnModuleDestroy {
       return null;
     }
 
-    return cached;
+    return this.withFreshAudioUrl(radioId, cached);
+  }
+
+  /**
+   * The snapshot keeps the audio URL it was built with. A second cache used to
+   * re-stamp that signature, so listeners were handed a link that had already
+   * expired and the station went silent. Re-sign while the song is still up.
+   */
+  private async withFreshAudioUrl(radioId: string, payload: any): Promise<any> {
+    const url = typeof payload?.audio_url === 'string' ? payload.audio_url : '';
+    if (!url) return payload;
+    const expiresAt = signedGetExpiresAtMs(url);
+    if (expiresAt == null || expiresAt - Date.now() > SIGNED_URL_REFRESH_MARGIN_MS) {
+      return payload;
+    }
+    const fresh = await signSongAudioUrl(url);
+    if (!fresh || fresh === url) return payload;
+    payload.audio_url = fresh;
+    const stored = this.lastKnownTrackByRadio.get(radioId);
+    if (stored?.payload) stored.payload.audio_url = fresh;
+    return payload;
   }
 
   getCachedCurrentTrack(radioId: string = DEFAULT_RADIO_ID): any | null {
@@ -1246,44 +1263,8 @@ export class RadioService implements OnModuleInit, OnModuleDestroy {
   private async ensurePlayableAudioUrl(
     audioUrl: string | null,
   ): Promise<string | null> {
-    if (!audioUrl || typeof audioUrl !== 'string') return null;
     try {
-      const raw = audioUrl.trim();
-      if (!raw) return null;
-      const normalizedHttp = raw.startsWith('http://')
-        ? `https://${raw.slice('http://'.length)}`
-        : raw;
-
-      const signAndCache = async (path: string): Promise<string | null> => {
-        const hit = this.signedUrlCache.get(path);
-        if (hit && Date.now() - hit.at < this.signedUrlCacheTtlMs) {
-          return hit.value;
-        }
-        const signed = await signSongAudioUrl(path);
-        if (!signed) return null;
-        this.signedUrlCache.set(path, { value: signed, at: Date.now() });
-        return signed;
-      };
-
-      // Legacy rows may store only storage path (not full URL).
-      if (!normalizedHttp.startsWith('https://')) {
-        let path = normalizedHttp.replace(/^\/+/, '');
-        if (path.startsWith('songs/')) {
-          path = path.slice('songs/'.length);
-        }
-        if (!path) return null;
-        return await signAndCache(path);
-      }
-
-      const publicMarker = '/storage/v1/object/public/';
-      const markerIndex = normalizedHttp.indexOf(publicMarker);
-      if (markerIndex === -1) return normalizedHttp;
-
-      const after = normalizedHttp.slice(markerIndex + publicMarker.length);
-      const [bucket, ...rest] = after.split('/');
-      if (bucket !== 'songs' || rest.length === 0) return normalizedHttp;
-
-      return await signAndCache(rest.join('/'));
+      return await signSongAudioUrl(audioUrl);
     } catch {
       return null;
     }

@@ -14,9 +14,10 @@ const PUBLIC_MARKER = '/storage/v1/object/public/';
 // Small in-process cache so repeated reads of the same object don't hammer the
 // storage signing endpoint. Signed URLs are valid for an hour; we re-sign well
 // before expiry.
-const signedUrlCache = new Map<string, { value: string; at: number }>();
-const SIGNED_URL_TTL_MS = 45 * 60 * 1000;
+const signedUrlCache = new Map<string, { value: string; expiresAt: number }>();
 const SIGNED_URL_EXPIRY_SECONDS = 60 * 60;
+/** Re-sign before this much life is left, so a cached URL cannot outlive itself. */
+export const SIGNED_URL_REFRESH_MARGIN_MS = 10 * 60 * 1000;
 
 /**
  * Parse a stored `songs`-bucket reference (full public URL or bare path) into
@@ -40,15 +41,75 @@ export function parseSongStoragePath(value: string | null): string | null {
     return path || null;
   }
 
-  const markerIndex = normalized.indexOf(PUBLIC_MARKER);
-  if (markerIndex === -1) {
-    // Could be a signed URL already (/object/sign/...). Leave as-is.
+  const fromSupabase = supabaseSongsPath(normalized);
+  if (fromSupabase) return fromSupabase;
+  return r2SongsPath(normalized);
+}
+
+function decodePath(parts: string[]): string | null {
+  if (parts.length === 0) return null;
+  const decoded = parts.map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
+  const path = decoded.join('/');
+  return path || null;
+}
+
+function supabaseSongsPath(normalized: string): string | null {
+  const markers = [PUBLIC_MARKER, '/storage/v1/object/sign/'];
+  for (const marker of markers) {
+    const markerIndex = normalized.indexOf(marker);
+    if (markerIndex === -1) continue;
+    const after = normalized.slice(markerIndex + marker.length).split('?')[0];
+    const [bucket, ...rest] = after.split('/');
+    if (bucket !== SONGS_BUCKET || rest.length === 0) return null;
+    return decodePath(rest);
+  }
+  return null;
+}
+
+/** Object key inside the songs bucket, taken from a presigned R2 GET. */
+function r2SongsPath(normalized: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
     return null;
   }
-  const after = normalized.slice(markerIndex + PUBLIC_MARKER.length);
-  const [bucket, ...rest] = after.split('/');
-  if (bucket !== SONGS_BUCKET || rest.length === 0) return null;
-  return rest.join('/').split('?')[0];
+  if (!parsed.hostname.endsWith('.r2.cloudflarestorage.com')) return null;
+  const parts = parsed.pathname.replace(/^\/+/, '').split('/').filter(Boolean);
+  if (parts.length < 2) return null;
+  const [bucket, ...rest] = parts;
+  const dedicated = (process.env.R2_BUCKET_SONGS || '').trim();
+  const publicBucket = (process.env.R2_BUCKET_PUBLIC || '').trim();
+  const key =
+    dedicated && bucket === dedicated
+      ? rest
+      : publicBucket && bucket === publicBucket && rest[0] === SONGS_BUCKET
+        ? rest.slice(1)
+        : null;
+  return key ? decodePath(key) : null;
+}
+
+/** When a presigned GET stops working. Null for URLs that are not AWS-signed. */
+export function signedGetExpiresAtMs(url: string): number | null {
+  try {
+    const parsed = new URL(url);
+    const amzDate = parsed.searchParams.get('X-Amz-Date');
+    const expires = Number(parsed.searchParams.get('X-Amz-Expires'));
+    if (!amzDate || !Number.isFinite(expires) || expires <= 0) return null;
+    if (!/^\d{8}T\d{6}Z$/.test(amzDate)) return null;
+    const iso = `${amzDate.slice(0, 4)}-${amzDate.slice(4, 6)}-${amzDate.slice(6, 8)}T${amzDate.slice(9, 11)}:${amzDate.slice(11, 13)}:${amzDate.slice(13, 15)}Z`;
+    const start = Date.parse(iso);
+    if (!Number.isFinite(start)) return null;
+    return start + expires * 1000;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -73,7 +134,10 @@ export async function signSongAudioUrl(
 
   if (!wantsDownload) {
     const hit = signedUrlCache.get(cacheKey);
-    if (hit && Date.now() - hit.at < SIGNED_URL_TTL_MS) {
+    if (
+      hit &&
+      hit.expiresAt - Date.now() > SIGNED_URL_REFRESH_MARGIN_MS
+    ) {
       return hit.value;
     }
   }
@@ -83,7 +147,10 @@ export async function signSongAudioUrl(
       const signed = presignLogicalGet('songs', path, expiry);
       if (signed) {
         if (!wantsDownload) {
-          signedUrlCache.set(cacheKey, { value: signed, at: Date.now() });
+          signedUrlCache.set(cacheKey, {
+            value: signed,
+            expiresAt: Date.now() + expiry * 1000,
+          });
         }
         return signed;
       }
@@ -98,7 +165,10 @@ export async function signSongAudioUrl(
       );
     if (error || !data?.signedUrl) return null;
     if (!wantsDownload) {
-      signedUrlCache.set(cacheKey, { value: data.signedUrl, at: Date.now() });
+      signedUrlCache.set(cacheKey, {
+        value: data.signedUrl,
+        expiresAt: Date.now() + expiry * 1000,
+      });
     }
     return data.signedUrl;
   } catch {
