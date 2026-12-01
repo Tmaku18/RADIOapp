@@ -77,12 +77,14 @@ type Props = {
 
 /**
  * Pick the preview sample window (5–30s) for a song. The uploader/admin scrubs
- * the full track, sets start/end points, previews the looping window, and saves.
+ * the full track, sets start/end points, previews the window, and saves.
  * The server renders the actual sample file.
  */
 export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
   const playback = usePlaybackOptional();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const heardRef = useRef(false);
   const didSoftPauseRadioRef = useRef(false);
   const [duration, setDuration] = useState<number>(song?.durationSeconds ?? 0);
   const [start, setStart] = useState<number>(song?.sampleStartSeconds ?? 0);
@@ -172,6 +174,38 @@ export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
     song?.sampleEndSeconds,
   ]);
 
+  const stopPoll = useCallback(() => {
+    if (pollRef.current != null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  const syncPlayhead = useCallback(
+    (audio: HTMLAudioElement) => {
+      const startAt = startRef.current;
+      const endAt = endRef.current;
+      const time = audio.currentTime;
+      if (time + 0.3 < startAt) return;
+      if (time < endAt - 0.04) heardRef.current = true;
+      if (!heardRef.current) return;
+      const fileEnded =
+        audio.ended ||
+        (Number.isFinite(audio.duration) &&
+          audio.duration > 0 &&
+          time >= audio.duration - 0.05);
+      if (fileEnded || time >= endAt - 0.04) {
+        stopPoll();
+        audio.pause();
+        setCurrent(Math.min(endAt, Number.isFinite(time) ? time : endAt));
+        setPlaying(false);
+        return;
+      }
+      setCurrent(time);
+    },
+    [stopPoll],
+  );
+
   useEffect(() => {
     if (!open || !song?.audioUrl) return;
     const audio = new Audio(song.audioUrl);
@@ -183,19 +217,24 @@ export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
         setDuration((prev) => prev || Math.floor(audio.duration));
       }
     };
-    const onTime = () => {
-      setCurrent(audio.currentTime);
-      // Loop within the selected window while previewing.
-      if (
-        audio.currentTime >= endRef.current ||
-        audio.currentTime < startRef.current - 0.25
-      ) {
-        audio.currentTime = startRef.current;
+    const onTime = () => syncPlayhead(audio);
+    const onEnded = () => {
+      stopPoll();
+      setCurrent(endRef.current);
+      setPlaying(false);
+    };
+    // Pause this preview when another clip/sample preview starts (and vice versa).
+    const onPlayPause = () => {
+      const active = !audio.paused && !audio.ended;
+      setPlaying(active);
+      if (!active) {
+        stopPoll();
+        return;
+      }
+      if (pollRef.current == null) {
+        pollRef.current = window.setInterval(() => syncPlayhead(audio), 80);
       }
     };
-    const onEnded = () => setPlaying(false);
-    // Pause this preview when another clip/sample preview starts (and vice versa).
-    const onPlayPause = () => setPlaying(!audio.paused && !audio.ended);
     const unbindExclusive = bindExclusivePreview(audio);
     audio.addEventListener('loadedmetadata', onLoaded);
     audio.addEventListener('timeupdate', onTime);
@@ -209,24 +248,28 @@ export function SampleTrimDialog({ open, onOpenChange, song, onSaved }: Props) {
       audio.removeEventListener('play', onPlayPause);
       audio.removeEventListener('pause', onPlayPause);
       unbindExclusive();
+      stopPoll();
       audio.pause();
       audioRef.current = null;
       softResumeRadioIfNeeded();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, song?.audioUrl, softResumeRadioIfNeeded]);
+  }, [open, song?.audioUrl, softResumeRadioIfNeeded, stopPoll, syncPlayhead]);
 
   const previewWindow = () => {
     const audio = audioRef.current;
     if (!audio) return;
     softPauseRadio();
     audio.loop = false;
+    if (audio.ended) audio.currentTime = 0;
+    heardRef.current = false;
     audio.currentTime = start;
-    void audio.play();
+    setCurrent(start);
     setPlaying(true);
+    void audio.play();
   };
 
   const pause = () => {
+    stopPoll();
     audioRef.current?.pause();
     setPlaying(false);
     softResumeRadioIfNeeded();

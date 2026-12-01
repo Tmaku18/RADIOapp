@@ -59,7 +59,7 @@ type Props = {
 
 /**
  * Inline window picker for trimming a clip from a track: start/end time inputs,
- * ±1s nudge buttons, a coarse start scrubber, and a looping preview of just the
+ * ±1s nudge buttons, a coarse start scrubber, and a preview of just the
  * selected window. The window length is clamped between `minLength`–`maxLength`.
  */
 export function ClipWindowEditor({
@@ -74,6 +74,8 @@ export function ClipWindowEditor({
 }: Props) {
   const playback = usePlaybackOptional();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const heardRef = useRef(false);
   const didSoftPauseRadioRef = useRef(false);
   const [duration, setDuration] = useState<number>(durationSeconds ?? 0);
   const [current, setCurrent] = useState(0);
@@ -140,6 +142,39 @@ export function ClipWindowEditor({
     [duration, minLength, maxLength, onChange],
   );
 
+  const stopPoll = useCallback(() => {
+    if (pollRef.current != null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  /** `timeupdate` can stay quiet on the first play, so poll the clock directly. */
+  const syncPlayhead = useCallback(
+    (audio: HTMLAudioElement) => {
+      const start = startRef.current;
+      const end = endRef.current;
+      const time = audio.currentTime;
+      if (time + 0.3 < start) return;
+      if (time < end - 0.04) heardRef.current = true;
+      if (!heardRef.current) return;
+      const fileEnded =
+        audio.ended ||
+        (Number.isFinite(audio.duration) &&
+          audio.duration > 0 &&
+          time >= audio.duration - 0.05);
+      if (fileEnded || time >= end - 0.04) {
+        stopPoll();
+        audio.pause();
+        setCurrent(Math.min(end, Number.isFinite(time) ? time : end));
+        setPlaying(false);
+        return;
+      }
+      setCurrent(time);
+    },
+    [stopPoll],
+  );
+
   useEffect(() => {
     if (!audioUrl) return;
     const audio = new Audio(audioUrl);
@@ -151,18 +186,24 @@ export function ClipWindowEditor({
         setDuration((prev) => prev || Math.floor(audio.duration));
       }
     };
-    const onTime = () => {
-      setCurrent(audio.currentTime);
-      if (
-        audio.currentTime >= endRef.current ||
-        audio.currentTime < startRef.current - 0.25
-      ) {
-        audio.currentTime = startRef.current;
+    const onTime = () => syncPlayhead(audio);
+    const onEnded = () => {
+      stopPoll();
+      setCurrent(endRef.current);
+      setPlaying(false);
+    };
+    // Pause this preview when another clip/sample preview starts (and vice versa).
+    const onPlayPause = () => {
+      const active = !audio.paused && !audio.ended;
+      setPlaying(active);
+      if (!active) {
+        stopPoll();
+        return;
+      }
+      if (pollRef.current == null) {
+        pollRef.current = window.setInterval(() => syncPlayhead(audio), 80);
       }
     };
-    const onEnded = () => setPlaying(false);
-    // Pause this preview when another clip/sample preview starts (and vice versa).
-    const onPlayPause = () => setPlaying(!audio.paused && !audio.ended);
     const unbindExclusive = bindExclusivePreview(audio);
     audio.addEventListener('loadedmetadata', onLoaded);
     audio.addEventListener('timeupdate', onTime);
@@ -176,23 +217,28 @@ export function ClipWindowEditor({
       audio.removeEventListener('play', onPlayPause);
       audio.removeEventListener('pause', onPlayPause);
       unbindExclusive();
+      stopPoll();
       audio.pause();
       audioRef.current = null;
       softResumeRadioIfNeeded();
     };
-  }, [audioUrl, softResumeRadioIfNeeded]);
+  }, [audioUrl, softResumeRadioIfNeeded, stopPoll, syncPlayhead]);
 
   const previewWindow = () => {
     const audio = audioRef.current;
     if (!audio) return;
     softPauseRadio();
     audio.loop = false;
+    if (audio.ended) audio.currentTime = 0;
+    heardRef.current = false;
     audio.currentTime = startSeconds;
-    void audio.play();
+    setCurrent(startSeconds);
     setPlaying(true);
+    void audio.play();
   };
 
   const pause = () => {
+    stopPoll();
     audioRef.current?.pause();
     setPlaying(false);
     softResumeRadioIfNeeded();

@@ -49,9 +49,9 @@ double? clipParseTime(String value) {
 
 /// Generic window picker for trimming a clip from an audio source: start/end
 /// time fields (green start, red end), ±0.5s nudge buttons, a start scrubber,
-/// and a looping preview of just the selected window. Works with a remote
-/// [audioUrl] or local [audioFilePath]. Used for the paid-preview sample
-/// (5–30s) and the Discover swipe clip (5–15s), at upload and post-upload.
+/// and a preview of just the selected window. Works with a remote [audioUrl]
+/// or local [audioFilePath]. Used for the paid-preview sample (5–30s) and the
+/// Discover swipe clip (5–15s), at upload and post-upload.
 class ClipWindowSheet extends StatefulWidget {
   /// Remote audio URL to preview (signed full-track URL, etc.).
   final String? audioUrl;
@@ -107,6 +107,8 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<PlayerState>? _playerStateSub;
   Timer? _playheadTimer;
+  bool _finishing = false;
+  bool _heardInsideWindow = false;
 
   double _duration = 0;
   double _start = 0;
@@ -118,7 +120,6 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   bool _previewActive = false;
   bool _isPlaying = false;
   bool _didSoftPauseRadio = false;
-  bool _loopSeeking = false;
 
   int get _minLen => widget.minLength;
   int get _maxLen => widget.maxLength;
@@ -160,11 +161,14 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
     _playerStateSub = _player.playerStateStream.listen((state) {
       if (!mounted || !_previewActive) return;
       final finished = state.processingState == ProcessingState.completed;
-      final playing = state.playing && !finished;
       if (finished) {
-        unawaited(_finishPreview(_player.position.inMilliseconds / 1000.0));
+        if (_heardInsideWindow) {
+          unawaited(_finishPreview(_end > _start ? _end : _playhead));
+        }
         return;
       }
+      if (state.processingState != ProcessingState.ready) return;
+      final playing = state.playing;
       if (playing != _isPlaying) {
         setState(() => _isPlaying = playing);
         if (playing) {
@@ -181,21 +185,22 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   void _armPlayhead() {
     _playheadTimer?.cancel();
     _playheadTimer = Timer.periodic(const Duration(milliseconds: 80), (_) {
-      if (!mounted || !_isPlaying || _loopSeeking) return;
+      if (!mounted || !_isPlaying) return;
       _applyLivePosition(_player.position.inMilliseconds / 1000.0);
     });
   }
 
   void _applyLivePosition(double secs) {
-    if (!mounted || !_previewActive || _loopSeeking) return;
+    if (!mounted || !_previewActive || _finishing) return;
     final limit = _duration > 0 ? _duration : secs;
-    if (_player.processingState == ProcessingState.completed) {
-      unawaited(_finishPreview(secs));
-      return;
-    }
-    // Loop inside the selected window on the full track (no setClip).
-    if (_end > _start && secs >= _end - 0.04) {
-      unawaited(_seekToWindowStart());
+    // The clock can still read 0, or the previous end, right after a seek.
+    if (secs + 0.3 < _start) return;
+    final inside = secs + 0.05 >= _start && secs < _end - 0.04;
+    if (inside) _heardInsideWindow = true;
+    if (!_heardInsideWindow) return;
+    if (_player.processingState == ProcessingState.completed ||
+        (_end > _start && secs >= _end - 0.04)) {
+      unawaited(_finishPreview(_end > _start ? _end : secs));
       return;
     }
     final next = secs.clamp(0, limit).toDouble();
@@ -209,29 +214,23 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   }
 
   Future<void> _finishPreview(double secs) async {
+    if (_finishing) return;
+    _finishing = true;
     _playheadTimer?.cancel();
     try {
       await _player.pause();
     } catch (_) {}
-    if (!mounted) return;
+    if (!mounted) {
+      _finishing = false;
+      return;
+    }
     final limit = _duration > 0 ? _duration : secs;
     setState(() {
       _isPlaying = false;
       _previewActive = false;
       _playhead = secs.clamp(0, limit).toDouble();
     });
-  }
-
-  Future<void> _seekToWindowStart() async {
-    if (_loopSeeking) return;
-    _loopSeeking = true;
-    try {
-      await _player.seek(Duration(milliseconds: (_start * 1000).round()));
-      if (mounted) setState(() => _playhead = _start);
-    } catch (_) {
-    } finally {
-      _loopSeeking = false;
-    }
+    _finishing = false;
   }
 
   void _syncText() {
@@ -377,6 +376,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
       }
       await _player.seek(Duration(milliseconds: (_start * 1000).round()));
       if (!mounted) return;
+      _heardInsideWindow = false;
       setState(() {
         _previewActive = true;
         _isPlaying = true;
@@ -385,6 +385,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
       _armPlayhead();
       await _player.play();
     } catch (_) {
+      _playheadTimer?.cancel();
       await _softResumeRadioIfNeeded();
       if (mounted) {
         setState(() {
