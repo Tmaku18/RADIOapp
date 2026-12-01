@@ -52,11 +52,45 @@ class AppTutorial {
   static const _betaWelcome = TutorialStep(
     title: 'Welcome to the beta',
     body:
-        'Thanks for your feedback and for taking part. After the beta ends, '
-        'every tester gets one month free.\n\n'
-        'You have full access to the app right now. Some features will stay '
-        'exclusive to Pro subscribers.',
+        'Thank you for testing NETWORX, and for the feedback you send. When '
+        'the beta ends, every tester gets one month free.\n\n'
+        'The whole app is open while you test. After the beta, some features '
+        'are only for Pro subscribers.',
     nav: TutorialNavTarget.home,
+  );
+
+  static const _reactStep = TutorialStep(
+    title: 'React, save, share',
+    body:
+        'Under the progress bar, the speaker sits in the center. 💩 is on its '
+        'left and 🔥 is on its right. Those votes, plus how long people listen, '
+        'help choose what plays next.\n\n'
+        'On the title row, the chat bubble opens The Room. Tap the name at '
+        'the top to switch Comments and Live Chat. Comments stay with the '
+        'song and come back the next time it plays. Live Chat is the station, '
+        'and each message notes the song that was on. The bell turns on a '
+        'play alert for when this song is about to air. 🔥 does not send that '
+        'alert. Rate, the playlist icon, and share sit on that same row.',
+    nav: TutorialNavTarget.radio,
+  );
+
+  static const _storiesStep = TutorialStep(
+    title: 'Song stories',
+    body:
+        'The camera is at the right end of the song stories row, just under '
+        'the progress bar. Tap a face on that row, or the ring around a '
+        'profile photo, to watch a story.\n\n'
+        'Hold the circle to record and let go to stop. A short tap takes a '
+        'photo. Slide up to zoom in and down to zoom out. Slide left onto the '
+        'lock to keep recording, then tap the circle to stop. Flip the camera '
+        'from the top right, and turn the flash off if you do not need it.\n\n'
+        'After the take, flip it upright, mirror it, or crop it to original, '
+        '4:5, or square. Post to feed keeps it on your profile. Post as story '
+        'lasts 24 hours. Public shows on the radio while this song plays. '
+        'Private is for friends. Hidden is only you.\n\n'
+        'The song starts once the microphone is on. The radio stays quiet '
+        'while that clip plays.',
+    nav: TutorialNavTarget.radio,
   );
 
   static const _listenerSteps = <TutorialStep>[
@@ -65,7 +99,8 @@ class AppTutorial {
       title: 'Welcome to Networx',
       body:
           'This is your home. Tap the menu (☰) anytime to open Radio, Feed, '
-          'Discover, Vote, Pro-Radio, Pro-Networx, and more.',
+          'Discover, Vote, Pro-Radio, Pro-Networx, and more.\n\n'
+          'Refer a friend, in the top bar, opens a text with the flier link.',
       nav: TutorialNavTarget.home,
     ),
     TutorialStep(
@@ -78,40 +113,8 @@ class AppTutorial {
           'unmutes the station.',
       nav: TutorialNavTarget.radio,
     ),
-    TutorialStep(
-      title: 'React, save, share',
-      body:
-          'On the song title row, the buttons sit to the right of the title. '
-          '🔥 likes the song. 💩 passes on it. Those reactions, plus how long '
-          'people listen, help choose what plays next. The playlist icon adds '
-          'it to a playlist, and the share icon sends it.\n\n'
-          'Lower down, under the progress bar, three controls sit in a row. '
-          'The chat bubble on the left opens the room. Tap the name at the '
-          'top to switch Comments and Live Chat, the same way you change '
-          'stations. Comments are reviews for the song that is playing. They '
-          'hide when the song changes and come back the next time it plays, '
-          'with the day and time. Live Chat is the station. Each live message '
-          'shows which song was on, and who it was by, when you posted. The '
-          'speaker in the center mutes the station. The star on the right '
-          'saves the song to Favorites and turns on play alerts. Only the '
-          'star sends on-air and up-next notifications.',
-      nav: TutorialNavTarget.radio,
-    ),
-    TutorialStep(
-      title: 'Record a clip',
-      body:
-          'The video camera is at the right end of the Show song stories row, '
-          'just under the progress bar. It opens the camera on this song.\n\n'
-          'The camera starts fully zoomed out. Hold the circle to record and '
-          'let go to stop. A short tap takes a photo. While you hold, slide '
-          'up to zoom in and down to zoom out. Slide left onto the lock to '
-          'keep recording without holding, then tap the circle to stop. The '
-          'flip button in the top right switches between the front and back '
-          'cameras.\n\n'
-          'The song starts after your microphone is on. The radio stays quiet '
-          'while that clip, or any other video, is playing.',
-      nav: TutorialNavTarget.radio,
-    ),
+    _reactStep,
+    _storiesStep,
     TutorialStep(
       title: 'Pro-Radio',
       body:
@@ -125,22 +128,28 @@ class AppTutorial {
     TutorialStep(
       title: 'Feed',
       body:
-          'See posts and short videos from the community. Playing a video '
-          'mutes the radio until it stops. Delete your own post from the '
-          'title bar.',
+          'Reels and Photos slide sideways. A post’s sound plays on this tab, '
+          'and the radio comes back when you leave. The mini player can bring '
+          'the radio back too.\n\n'
+          'Tap Post, then Record with a song. Pick the section first. That '
+          'part plays while you record and again while you review. You can '
+          'also take or choose a photo, crop it, tag people, or attach a '
+          'liked song. Delete your own post from the title bar.',
       nav: TutorialNavTarget.feed,
     ),
     TutorialStep(
       title: 'Discover',
       body:
           'Discover has three tabs.\n\n'
-          'Swipe plays short clips. Swipe right to like a clip and left to '
-          'pass. Clip audio mutes the radio while it plays. This tab has no '
-          'search bar.\n\n'
-          'Artists keeps the search bar. Type a name to look up artists.\n\n'
-          'Library is your own Favorites, Liked, and My Music. Its '
-          'search bar filters those lists. Favorites are songs you starred. '
-          'Liked clips are the ones you swiped right.',
+          'Swipe plays short clips, ranked from what you play and skip. Swipe '
+          'right to like and left to pass. Filter by genre. Reset preferences '
+          'clears that filter and what Discover has learned. Likes you already '
+          'saved stay in your library. This tab has no search bar.\n\n'
+          'Artists keeps the search bar.\n\n'
+          'Library opens on Liked, then Favorites, then My Music. Favorites '
+          'are songs you asked to be alerted about. Liked clips are the ones '
+          'you swiped right. On an artist page, drag the bar to move inside a '
+          '30-second sample or a full song.',
       nav: TutorialNavTarget.discover,
     ),
     TutorialStep(
@@ -195,7 +204,10 @@ class AppTutorial {
       title: 'Welcome, creator',
       body:
           'Home is your dashboard. Open the menu (☰) for Upload, My Songs, '
-          'Pro-Radio, Pro-Networx, Analytics, and more.',
+          'Pro-Radio, Pro-Networx, Analytics, and more. Refer a friend, in '
+          'the top bar, opens a text with the flier link.\n\n'
+          'From your artist profile you can go live with the phone camera. A '
+          'connected microphone is used when one is plugged in.',
       nav: TutorialNavTarget.home,
     ),
     TutorialStep(
@@ -206,38 +218,8 @@ class AppTutorial {
           'button in the center of the player mutes and unmutes the station.',
       nav: TutorialNavTarget.radio,
     ),
-    TutorialStep(
-      title: 'React, save, share',
-      body:
-          'On the song title row, the buttons sit to the right of the title. '
-          '🔥 likes the song. 💩 passes on it. Listening time and how many '
-          'people hear it also shape what plays next. The playlist icon and '
-          'the share icon are the last two on that row.\n\n'
-          'Under the progress bar, the chat bubble on the left opens the room '
-          'and the speaker in the center mutes the station. Tap the name at '
-          'the top of the room to switch Comments and Live Chat. Comments are '
-          'for reviews and feedback on the song that is playing. They return '
-          'the next time that song plays, with the day and time. Live Chat is '
-          'how you talk with the station, and each message notes the song '
-          'that was playing. The star on the right saves the song to '
-          'Favorites and turns on play alerts. Fans who star a song get '
-          'notified when it is about to air. 🔥 does not send those alerts.',
-      nav: TutorialNavTarget.radio,
-    ),
-    TutorialStep(
-      title: 'Record a clip',
-      body:
-          'The video camera is at the right end of the Show song stories row, '
-          'just under the progress bar.\n\n'
-          'The camera starts fully zoomed out. Hold the circle to record and '
-          'let go to stop. A short tap takes a photo. While you hold, slide '
-          'up to zoom in and down to zoom out. Slide left onto the lock to '
-          'keep recording without holding, then tap the circle to stop. The '
-          'flip button in the top right switches cameras.\n\n'
-          'The song starts after the microphone is on, and the radio stays '
-          'quiet while that clip is playing.',
-      nav: TutorialNavTarget.radio,
-    ),
+    _reactStep,
+    _storiesStep,
     TutorialStep(
       title: 'Pro-Radio',
       body:
@@ -250,19 +232,23 @@ class AppTutorial {
     TutorialStep(
       title: 'Feed',
       body:
-          'Post photos and short videos. Playing one mutes the radio until it '
-          'stops. Delete your own post from the title bar, or from Profile → '
-          'Your posts.',
+          'Reels and Photos slide sideways. Sound from a post plays on this '
+          'tab, and the radio comes back when you leave.\n\n'
+          'Tap Post, then Record with a song. Pick the section first, up to '
+          'a minute. That part plays while you record and again on review. '
+          'You can also crop a photo, tag people, or attach a liked song. '
+          'Delete a post from the title bar, or from Profile → Your posts.',
       nav: TutorialNavTarget.feed,
     ),
     TutorialStep(
       title: 'Discover',
       body:
-          'Discover has three tabs. Swipe plays short clips: right to like, '
-          'left to pass, and there is no search bar on that tab. Artists has '
-          'the search bar for looking up people by name. Library filters your '
-          'own Favorites, Liked, and My Music.\n\n'
-          'Short Discover clips from your uploads show up in Swipe after review.',
+          'Swipe plays short clips, ranked from listens and skips. Swipe right '
+          'to like and left to pass. Filter by genre, or reset preferences to '
+          'clear that filter and start the deck over. Likes you saved stay. '
+          'Artists has the search bar. Library opens on Liked, then Favorites, '
+          'then My Music.\n\n'
+          'Your Discover clips show in Swipe after review.',
       nav: TutorialNavTarget.discover,
     ),
     TutorialStep(
@@ -287,17 +273,18 @@ class AppTutorial {
     TutorialStep(
       title: 'Sample clip (required)',
       body:
-          'For songs, tap “Set preview sample” and choose a 5–30 second window. '
-          'Drag the playhead, pause/resume, then tap Start@ / End@ from the '
-          'current time. That’s the preview before buying or streaming full. '
-          'Beats skip this — buyers already get a full listen.',
+          'For songs, tap “Set preview sample”. Drag the green start and the '
+          'red end. The window opens around 15 seconds and can run up to 30. '
+          'Play follows that part of the song, and the button returns to play '
+          'when the part ends. That clip is the preview before buying or '
+          'streaming the full song. Beats skip this.',
       nav: TutorialNavTarget.upload,
     ),
     TutorialStep(
       title: 'Discover clip (required)',
       body:
-          'For songs, tap “Set Discover clip” and choose a 5–15 second window for '
-          'the Discover swipe deck. Use the same playhead tools as the sample. '
+          'For songs, tap “Set Discover clip” and drag the same green and red '
+          'edges. The clip is 5–15 seconds and is what people hear in Swipe. '
           'Both clips are required before you can submit a song.',
       nav: TutorialNavTarget.upload,
     ),
@@ -305,11 +292,11 @@ class AppTutorial {
       title: 'Submit & My Songs',
       body:
           'Submit songs for review and rotation, or list beats for sale. Find '
-          'uploads under My Songs → Tracks.\n\n'
-          'Liked is every song you tapped 🔥 on. That button is to the right of '
-          'the song title on the radio. Favorites is every song you starred. '
-          'That star is to the right of the speaker button, under the progress '
-          'bar. Only a star turns on play alerts.',
+          'uploads under My Songs → Tracks. From there you can rename a song '
+          'or delete one of your own.\n\n'
+          'Liked is every song you tapped 🔥 on. That button sits to the right '
+          'of the speaker. A play alert is the bell on the title row. Only the '
+          'bell sends on-air and up-next notifications.',
       nav: TutorialNavTarget.studio,
     ),
     TutorialStep(
