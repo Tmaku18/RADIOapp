@@ -229,7 +229,12 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
   String? _error;
   File? _clip;
   File? _rawClip;
-  bool _frontTake = true;
+  bool _mirror = false;
+  bool _flipVertical = false;
+  bool _torch = false;
+  bool _bakedMirror = false;
+  bool _bakedFlip = false;
+  double _bakedAspect = 0;
   double _cropAspect = 0;
   bool _cropping = false;
   bool _held = false;
@@ -497,6 +502,15 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
       try {
         await camera.lockCaptureOrientation(DeviceOrientation.portraitUp);
       } catch (_) {}
+      final front = chosen.lensDirection == CameraLensDirection.front;
+      // iOS writes the front camera upside down. Android already mirrors the
+      // viewfinder in Flutter, so that mirror has to be baked into the file.
+      _flipVertical = front && Platform.isIOS;
+      _mirror = front && Platform.isAndroid;
+      _torch = false;
+      try {
+        await camera.setFlashMode(FlashMode.off);
+      } catch (_) {}
     } catch (error) {
       _camera = null;
       try {
@@ -527,6 +541,10 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
       try {
         await current.dispose();
       } catch (_) {}
+      // iOS keeps the old session for a moment. Opening the other lens
+      // immediately was coming back as the same camera.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (!mounted) return;
       try {
         await _openCamera(facing);
       } catch (_) {
@@ -674,8 +692,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
         await cam.prepareForVideoRecording();
       } catch (_) {}
       await _configureSession();
-      _frontTake =
-          cam.description.lensDirection == CameraLensDirection.front;
+      await _applyTorch();
       await cam.startVideoRecording();
       _recordStartedAt = DateTime.now();
       _recordProgress.value = 0;
@@ -746,13 +763,17 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
           audioPath: song.path,
           startMs: _recordStartMs,
           durationMs: _lengthFrom(_recordStartMs),
-          frontCamera: _frontTake,
+          mirror: _mirror,
+          flipVertical: _flipVertical,
         );
         clip = File(out);
       } catch (error) {
         warning = _friendly(error);
         clip = await _playableCopy(File(recorded.path));
       }
+      _bakedMirror = _mirror;
+      _bakedFlip = _flipVertical;
+      _bakedAspect = 0;
       await _showClip(clip, warning: warning);
     } catch (error) {
       if (!mounted) return;
@@ -769,7 +790,8 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     try {
       final cleaned = await SocialShare.makePlayable(
         recorded.path,
-        frontCamera: _frontTake,
+        mirror: _mirror,
+        flipVertical: _flipVertical,
       );
       final file = File(cleaned);
       if (await file.exists() && await file.length() > 1000) return file;
@@ -851,6 +873,9 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     _clip = null;
     _rawClip = null;
     _cropAspect = 0;
+    _bakedAspect = 0;
+    _bakedMirror = _mirror;
+    _bakedFlip = _flipVertical;
     _burned = null;
     _burnKey = null;
     _words.clear();
@@ -967,7 +992,35 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
     return file;
   }
 
-  Future<void> _setCrop(double aspect) async {
+  Future<void> _applyTorch() async {
+    final cam = _camera;
+    if (cam == null || !cam.value.isInitialized) return;
+    try {
+      await cam.setFlashMode(_torch ? FlashMode.torch : FlashMode.off);
+    } catch (_) {
+      if (_torch && mounted) {
+        setState(() => _torch = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Flash is not available on this camera.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleTorch() async {
+    if (_camera == null || _flipping) return;
+    setState(() => _torch = !_torch);
+    await _applyTorch();
+  }
+
+  /// Rebuild the take from the original camera file so mirror, flip, and
+  /// crop match the buttons. The picture updates immediately; the file
+  /// catches up when the export finishes.
+  Future<void> _reprocess({
+    bool? mirror,
+    bool? flipVertical,
+    double? aspect,
+  }) async {
     final raw = _rawClip;
     if (raw == null ||
         _cropping ||
@@ -976,9 +1029,21 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
         _applyingCredit) {
       return;
     }
-    if ((aspect - _cropAspect).abs() < 0.001) return;
+    final nextMirror = mirror ?? _mirror;
+    final nextFlip = flipVertical ?? _flipVertical;
+    final nextAspect = aspect ?? _cropAspect;
+    if (nextMirror == _mirror &&
+        nextFlip == _flipVertical &&
+        (nextAspect - _cropAspect).abs() < 0.001 &&
+        nextMirror == _bakedMirror &&
+        nextFlip == _bakedFlip &&
+        (nextAspect - _bakedAspect).abs() < 0.001) {
+      return;
+    }
     setState(() {
-      _cropAspect = aspect;
+      _mirror = nextMirror;
+      _flipVertical = nextFlip;
+      _cropAspect = nextAspect;
       _cropping = true;
       _error = null;
     });
@@ -991,27 +1056,43 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
           audioPath: song.path,
           startMs: _recordStartMs,
           durationMs: _lengthFrom(_recordStartMs),
-          frontCamera: _frontTake,
-          cropAspect: aspect,
+          mirror: nextMirror,
+          flipVertical: nextFlip,
+          cropAspect: nextAspect,
         );
         clip = File(out);
       } catch (_) {
         final cleaned = await SocialShare.makePlayable(
           raw.path,
-          frontCamera: _frontTake,
-          cropAspect: aspect,
+          mirror: nextMirror,
+          flipVertical: nextFlip,
+          cropAspect: nextAspect,
         );
         clip = File(cleaned);
       }
       _burned = null;
       _burnKey = null;
+      _bakedMirror = nextMirror;
+      _bakedFlip = nextFlip;
+      _bakedAspect = nextAspect;
       await _showClip(clip);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = _friendly(error));
+      setState(() {
+        _mirror = _bakedMirror;
+        _flipVertical = _bakedFlip;
+        _cropAspect = _bakedAspect;
+        _error = _friendly(error);
+      });
     } finally {
       if (mounted) setState(() => _cropping = false);
     }
+  }
+
+  double _shownAspect(VideoPlayerController preview) {
+    if (_cropAspect > 0.05) return _cropAspect;
+    final aspect = preview.value.aspectRatio;
+    return aspect == 0 ? 9 / 16 : aspect;
   }
 
   Future<void> _post() async {
@@ -1164,9 +1245,12 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
   Widget build(BuildContext context) {
     final cam = _camera;
     final preview = _preview;
-    final mirror =
-        Platform.isAndroid &&
-        cam?.description.lensDirection == CameraLensDirection.front;
+    final shownAspect = preview == null ? 9 / 16 : _shownAspect(preview);
+    final fileAspect = preview == null || preview.value.aspectRatio == 0
+        ? 9 / 16
+        : preview.value.aspectRatio;
+    final extraMirror = _mirror != _bakedMirror;
+    final extraFlip = _flipVertical != _bakedFlip;
     return Scaffold(
       backgroundColor: Colors.black,
       body: _phase == _CapturePhase.failed
@@ -1210,9 +1294,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                         preview.value.isInitialized
                     ? Center(
                         child: AspectRatio(
-                          aspectRatio: preview.value.aspectRatio == 0
-                              ? 9 / 16
-                              : preview.value.aspectRatio,
+                          aspectRatio: shownAspect,
                           child: LayoutBuilder(
                             builder: (context, constraints) {
                               return Stack(
@@ -1235,7 +1317,24 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        VideoPlayer(preview),
+                                        ClipRect(
+                                          child: FittedBox(
+                                            fit: BoxFit.cover,
+                                            child: SizedBox(
+                                              width: fileAspect,
+                                              height: 1,
+                                              child: Transform(
+                                                alignment: Alignment.center,
+                                                transform: Matrix4.diagonal3Values(
+                                                  extraMirror ? -1 : 1,
+                                                  extraFlip ? -1 : 1,
+                                                  1,
+                                                ),
+                                                child: VideoPlayer(preview),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                         if (_creditStyle != null)
                                           IgnorePointer(
                                             child: CustomPaint(
@@ -1293,19 +1392,17 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                     ? CameraStage(
                         key: _stageKey,
                         controller: cam,
-                        mirror: mirror,
+                        mirror: _mirror,
+                        flipVertical: _flipVertical,
                       )
                     : const Center(child: CircularProgressIndicator()),
-                SafeArea(child: _chrome()),
                 if (_phase == _CapturePhase.review &&
                     preview != null &&
                     preview.value.isInitialized &&
                     _hasMarks)
                   Positioned.fill(
                     child: _CreditDragOverlay(
-                      aspectRatio: preview.value.aspectRatio == 0
-                          ? 9 / 16
-                          : preview.value.aspectRatio,
+                      aspectRatio: shownAspect,
                       dx: _creditX,
                       dy: _creditY,
                       scale: _creditScale,
@@ -1337,6 +1434,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                       ),
                     ),
                   ),
+                SafeArea(child: _chrome()),
               ],
             ),
     );
@@ -1370,18 +1468,55 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
             icon: const Icon(Icons.close, color: Colors.white),
           ),
         ),
-        if (_phase == _CapturePhase.ready && _camera != null && !_flipping)
+        if (capturing && _camera != null && !_flipping)
           Positioned(
             top: 4,
             right: 4,
-            child: IconButton(
-              onPressed: _flipCamera,
-              tooltip: 'Flip camera',
-              icon: const Icon(
-                Icons.flip_camera_ios_rounded,
-                color: Colors.white,
-                size: 28,
-              ),
+            child: Column(
+              children: [
+                if (_phase == _CapturePhase.ready)
+                  IconButton(
+                    onPressed: _flipCamera,
+                    tooltip: 'Switch camera',
+                    icon: const Icon(
+                      Icons.flip_camera_ios_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                if (_phase == _CapturePhase.ready)
+                  IconButton(
+                    onPressed: () => setState(() => _mirror = !_mirror),
+                    tooltip: _mirror ? 'Mirror on' : 'Mirror',
+                    icon: Icon(
+                      Icons.flip,
+                      color: _mirror ? const Color(0xFFFFC857) : Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                if (_phase == _CapturePhase.ready)
+                  IconButton(
+                    onPressed: () =>
+                        setState(() => _flipVertical = !_flipVertical),
+                    tooltip: _flipVertical ? 'Flip on' : 'Flip',
+                    icon: Icon(
+                      Icons.swap_vert,
+                      color: _flipVertical
+                          ? const Color(0xFFFFC857)
+                          : Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                IconButton(
+                  onPressed: () => unawaited(_toggleTorch()),
+                  tooltip: _torch ? 'Flash on' : 'Flash off',
+                  icon: Icon(
+                    _torch ? Icons.flash_on : Icons.flash_off,
+                    color: _torch ? const Color(0xFFFFC857) : Colors.white,
+                    size: 26,
+                  ),
+                ),
+              ],
             ),
           ),
         if (_phase == _CapturePhase.mixing)
@@ -1513,6 +1648,20 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
         Wrap(
           spacing: 6,
           children: [
+            ChoiceChip(
+              label: const Text('Flip'),
+              selected: _flipVertical,
+              onSelected: _posting || _postingStory || _cropping
+                  ? null
+                  : (_) => unawaited(_reprocess(flipVertical: !_flipVertical)),
+            ),
+            ChoiceChip(
+              label: const Text('Mirror'),
+              selected: _mirror,
+              onSelected: _posting || _postingStory || _cropping
+                  ? null
+                  : (_) => unawaited(_reprocess(mirror: !_mirror)),
+            ),
             for (final option in const [
               (0.0, 'Original'),
               (0.8, '4:5'),
@@ -1523,7 +1672,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
                 selected: (_cropAspect - option.$1).abs() < 0.001,
                 onSelected: _posting || _postingStory || _cropping
                     ? null
-                    : (_) => unawaited(_setCrop(option.$1)),
+                    : (_) => unawaited(_reprocess(aspect: option.$1)),
               ),
           ],
         ),
@@ -1531,7 +1680,7 @@ class _RadioCaptureScreenState extends State<RadioCaptureScreen> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
-              'Cropping…',
+              'Updating…',
               style: TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ),

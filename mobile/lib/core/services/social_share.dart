@@ -48,17 +48,19 @@ class SocialShare {
 
   /// Rewrite a camera recording into a file the player can open.
   ///
-  /// [frontCamera] turns a radio selfie 180° after the sensor tag is baked
-  /// in, which is what leaves those takes upside down. [cropAspect] is
-  /// width/height; 0 keeps the full frame.
+  /// [mirror] flips left and right. [flipVertical] turns the picture upside
+  /// down. Both match the viewfinder toggles. [cropAspect] is width/height;
+  /// 0 keeps the full frame.
   static Future<String> makePlayable(
     String videoPath, {
-    bool frontCamera = false,
+    bool mirror = false,
+    bool flipVertical = false,
     double cropAspect = 0,
   }) {
     return _mux('makePlayable', {
       'videoPath': videoPath,
-      'frontCamera': frontCamera,
+      'mirror': mirror,
+      'flipVertical': flipVertical,
       'cropAspect': cropAspect,
     });
   }
@@ -69,7 +71,8 @@ class SocialShare {
     required int startMs,
     required int durationMs,
     int videoStartMs = 0,
-    bool frontCamera = false,
+    bool mirror = false,
+    bool flipVertical = false,
     double cropAspect = 0,
   }) {
     return _mux('attachAudio', {
@@ -78,7 +81,8 @@ class SocialShare {
       'startMs': startMs,
       'durationMs': durationMs,
       'videoStartMs': videoStartMs,
-      'frontCamera': frontCamera,
+      'mirror': mirror,
+      'flipVertical': flipVertical,
       'cropAspect': cropAspect,
     });
   }

@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -46,6 +47,8 @@ object ClipMuxer {
         durationMs: Int,
         videoStartMs: Int = 0,
         cropAspect: Float = 0f,
+        mirror: Boolean = false,
+        flipVertical: Boolean = false,
         onDone: (path: String?, error: String?) -> Unit,
     ) {
         if (active != null) {
@@ -99,17 +102,8 @@ object ClipMuxer {
             }
 
             val keepMic = videoPath != null && hasAudio(visualFile)
-            val crop =
-                if (videoPath != null && cropAspect > 0.05f) {
-                    listOf(
-                        Presentation.createForAspectRatio(
-                            cropAspect,
-                            Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
-                        ),
-                    )
-                } else {
-                    emptyList()
-                }
+            val pictureEffects =
+                if (videoPath != null) videoEffects(mirror, flipVertical, cropAspect) else emptyList()
             val visual = if (videoPath != null) {
                 EditedMediaItem.Builder(
                     MediaItem.Builder()
@@ -123,7 +117,7 @@ object ClipMuxer {
                         .build(),
                 )
                     .setRemoveAudio(!keepMic)
-                    .setEffects(Effects(emptyList(), crop))
+                    .setEffects(Effects(emptyList(), pictureEffects))
                     .build()
             } else {
                 EditedMediaItem.Builder(
@@ -175,6 +169,94 @@ object ClipMuxer {
         } catch (error: Exception) {
             finish(null, error.message ?: "Could not add the song")
         }
+    }
+
+    /**
+     * Rewrites a camera file so the player can open it, with the same mirror,
+     * flip, and crop the viewfinder is using. No change returns the same path.
+     */
+    fun transform(
+        context: Context,
+        videoPath: String,
+        mirror: Boolean,
+        flipVertical: Boolean,
+        cropAspect: Float,
+        onDone: (path: String?, error: String?) -> Unit,
+    ) {
+        val effects = videoEffects(mirror, flipVertical, cropAspect)
+        if (effects.isEmpty()) {
+            main.post { onDone(videoPath, null) }
+            return
+        }
+        if (active != null) {
+            onDone(null, "A clip is already being prepared")
+            return
+        }
+        val visualFile = File(videoPath)
+        if (!visualFile.exists()) {
+            onDone(null, "The video is missing")
+            return
+        }
+        val once = AtomicBoolean(false)
+        val out = File(context.cacheDir, "networx-play-${System.currentTimeMillis()}.mp4")
+        fun finish(path: String?, error: String?) {
+            if (!once.compareAndSet(false, true)) return
+            active = null
+            if (path == null && out.exists()) out.delete()
+            main.post { onDone(path, error) }
+        }
+        try {
+            val keepAudio = hasAudio(visualFile)
+            val visual = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(visualFile)))
+                .setRemoveAudio(!keepAudio)
+                .setEffects(Effects(emptyList(), effects))
+                .build()
+            val sequence = if (keepAudio) {
+                EditedMediaItemSequence.withAudioAndVideoFrom(listOf(visual))
+            } else {
+                EditedMediaItemSequence.withVideoFrom(listOf(visual))
+            }
+            val composition = Composition.Builder(sequence).build()
+            val transformer = Transformer.Builder(context.applicationContext)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        finish(out.absolutePath, null)
+                    }
+
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException,
+                    ) {
+                        finish(null, exportException.message ?: "Could not update the clip")
+                    }
+                })
+                .build()
+            active = transformer
+            transformer.start(composition, out.absolutePath)
+        } catch (error: Exception) {
+            finish(null, error.message ?: "Could not update the clip")
+        }
+    }
+
+    private fun videoEffects(
+        mirror: Boolean,
+        flipVertical: Boolean,
+        cropAspect: Float,
+    ): List<androidx.media3.common.Effect> {
+        val effects = mutableListOf<androidx.media3.common.Effect>()
+        if (mirror || flipVertical) {
+            effects += ScaleAndRotateTransformation.Builder()
+                .setScale(if (mirror) -1f else 1f, if (flipVertical) -1f else 1f)
+                .build()
+        }
+        if (cropAspect > 0.05f) {
+            effects += Presentation.createForAspectRatio(
+                cropAspect,
+                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+            )
+        }
+        return effects
     }
 
     fun burnOverlay(

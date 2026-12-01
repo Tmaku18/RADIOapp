@@ -10,10 +10,19 @@ import 'package:flutter/material.dart';
 /// the screen with the 16:9 picture, opens at the widest zoom, and zooms with
 /// a two-finger pinch or a slide on the shutter the way Snapchat does.
 class CameraStage extends StatefulWidget {
-  const CameraStage({super.key, required this.controller, this.mirror = false});
+  const CameraStage({
+    super.key,
+    required this.controller,
+    this.mirror = false,
+    this.flipVertical = false,
+  });
 
   final CameraController controller;
   final bool mirror;
+
+  /// Turns the viewfinder upside down. Radio selfies need this on the front
+  /// camera, and the same flag is baked into the saved clip.
+  final bool flipVertical;
 
   @override
   State<CameraStage> createState() => CameraStageState();
@@ -147,7 +156,11 @@ class CameraStageState extends State<CameraStage> {
             height: height,
             child: Transform(
               alignment: Alignment.center,
-              transform: Matrix4.diagonal3Values(widget.mirror ? -1 : 1, 1, 1),
+              transform: Matrix4.diagonal3Values(
+                widget.mirror ? -1 : 1,
+                widget.flipVertical ? -1 : 1,
+                1,
+              ),
               child: CameraPreview(camera),
             ),
           ),

@@ -198,7 +198,8 @@ import flutter_local_notifications
       }
       ClipMux.normalize(
         videoPath: videoPath,
-        frontCamera: Self.boolArg(args, "frontCamera"),
+        mirror: Self.boolArg(args, "mirror"),
+        flipVertical: Self.boolArg(args, "flipVertical"),
         cropAspect: Self.cgFloatArg(args, "cropAspect")
       ) { muxResult in
         switch muxResult {
@@ -226,7 +227,8 @@ import flutter_local_notifications
         startMs: startMs,
         durationMs: durationMs,
         videoStartMs: videoStartMs,
-        frontCamera: Self.boolArg(args, "frontCamera"),
+        mirror: Self.boolArg(args, "mirror"),
+        flipVertical: Self.boolArg(args, "flipVertical"),
         cropAspect: Self.cgFloatArg(args, "cropAspect")
       ) { muxResult in
         switch muxResult {
@@ -368,14 +370,16 @@ private enum ClipMux {
     startMs: Int,
     durationMs: Int,
     videoStartMs: Int = 0,
-    frontCamera: Bool = false,
+    mirror: Bool = false,
+    flipVertical: Bool = false,
     cropAspect: CGFloat = 0,
     completion: @escaping (Result<String, Error>) -> Void
   ) {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         let visual: URL
-        let spin = videoPath?.isEmpty == false && frontCamera
+        let spinMirror = videoPath?.isEmpty == false && mirror
+        let spinFlip = videoPath?.isEmpty == false && flipVertical
         if let videoPath, !videoPath.isEmpty {
           visual = URL(fileURLWithPath: videoPath)
         } else if let imagePath, !imagePath.isEmpty {
@@ -392,7 +396,8 @@ private enum ClipMux {
           startMs: startMs,
           durationMs: durationMs,
           videoStartMs: videoPath?.isEmpty == false ? videoStartMs : 0,
-          frontCamera: spin,
+          mirror: spinMirror,
+          flipVertical: spinFlip,
           cropAspect: cropAspect
         )
         DispatchQueue.main.async { completion(.success(out.path)) }
@@ -526,14 +531,15 @@ private enum ClipMux {
     return asset
   }
 
-  /// Bakes the sensor tag into the pixels. A front-camera radio selfie also
-  /// turns 180° because that tag leaves the picture upside down. cropAspect
-  /// is width/height; 0 keeps the whole frame and center-crops otherwise.
+  /// Bakes the sensor tag into the pixels, then the viewfinder mirror and
+  /// vertical flip, then a center crop. cropAspect is width/height; 0 keeps
+  /// the whole frame.
   private static func uprightComposition(
     sourceTrack: AVAssetTrack,
     compositionTrack: AVCompositionTrack,
     duration: CMTime,
-    frontCamera: Bool,
+    mirror: Bool,
+    flipVertical: Bool,
     cropAspect: CGFloat
   ) -> AVMutableVideoComposition {
     let natural = sourceTrack.naturalSize
@@ -544,9 +550,14 @@ private enum ClipMux {
     )
     let renderW = abs(oriented.width)
     let renderH = abs(oriented.height)
-    if frontCamera, renderW > 2, renderH > 2 {
+    if flipVertical, renderW > 2, renderH > 2 {
       transform = transform.concatenating(
-        CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: renderW, ty: renderH)
+        CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: renderH)
+      )
+    }
+    if mirror, renderW > 2, renderH > 2 {
+      transform = transform.concatenating(
+        CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: renderW, ty: 0)
       )
     }
     var outW = renderW
@@ -573,6 +584,7 @@ private enum ClipMux {
 
     let videoComposition = AVMutableVideoComposition()
     videoComposition.renderSize = CGSize(width: outW, height: outH)
+    videoComposition.renderScale = 1
     let fps = sourceTrack.nominalFrameRate
     let timescale = CMTimeScale(max(Int32(fps.rounded()), 30))
     videoComposition.frameDuration = CMTime(value: 1, timescale: timescale)
@@ -598,7 +610,8 @@ private enum ClipMux {
     startMs: Int,
     durationMs: Int,
     videoStartMs: Int,
-    frontCamera: Bool = false,
+    mirror: Bool = false,
+    flipVertical: Bool = false,
     cropAspect: CGFloat = 0
   ) throws -> URL {
     let videoAsset = try loadAsset(video)
@@ -644,7 +657,8 @@ private enum ClipMux {
       sourceTrack: videoTrack,
       compositionTrack: compVideo,
       duration: clip,
-      frontCamera: frontCamera,
+      mirror: mirror,
+      flipVertical: flipVertical,
       cropAspect: cropAspect
     )
     try compAudio.insertTimeRange(CMTimeRange(start: start, duration: clip), of: audioTrack, at: .zero)
@@ -688,7 +702,7 @@ private enum ClipMux {
     try? FileManager.default.removeItem(at: out)
     guard let fallback = AVAssetExportSession(
       asset: composition,
-      presetName: AVAssetExportPreset1280x720
+      presetName: AVAssetExportPresetMediumQuality
     ) else {
       throw ClipMuxError.unreadable("Could not add the song")
     }
@@ -731,7 +745,8 @@ private enum ClipMux {
 
   static func normalize(
     videoPath: String,
-    frontCamera: Bool = false,
+    mirror: Bool = false,
+    flipVertical: Bool = false,
     cropAspect: CGFloat = 0,
     completion: @escaping (Result<String, Error>) -> Void
   ) {
@@ -764,7 +779,8 @@ private enum ClipMux {
           sourceTrack: videoTrack,
           compositionTrack: compVideo,
           duration: clip,
-          frontCamera: frontCamera,
+          mirror: mirror,
+          flipVertical: flipVertical,
           cropAspect: cropAspect
         )
         for audioTrack in asset.tracks(withMediaType: .audio) {

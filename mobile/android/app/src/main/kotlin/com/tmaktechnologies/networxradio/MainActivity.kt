@@ -129,10 +129,22 @@ class MainActivity : AudioServiceFragmentActivity() {
                 }
                 "makePlayable" -> {
                     val videoPath = call.argument<String>("videoPath")
+                    val cropAspect = call.argument<Double>("cropAspect")?.toFloat() ?: 0f
+                    val mirror = call.argument<Boolean>("mirror") ?: false
+                    val flipVertical = call.argument<Boolean>("flipVertical") ?: false
                     if (videoPath.isNullOrBlank()) {
                         result.error("bad_args", "Expected a video", null)
                     } else {
-                        result.success(videoPath)
+                        ClipMuxer.transform(
+                            this,
+                            videoPath,
+                            mirror,
+                            flipVertical,
+                            cropAspect,
+                        ) { path, error ->
+                            if (path != null) result.success(path)
+                            else result.error("mux_failed", error ?: "Could not update the clip", null)
+                        }
                     }
                 }
                 "attachAudio", "imageWithAudio" -> {
@@ -141,6 +153,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                     val durationMs = call.argument<Int>("durationMs") ?: 15000
                     val videoStartMs = call.argument<Int>("videoStartMs") ?: 0
                     val cropAspect = call.argument<Double>("cropAspect")?.toFloat() ?: 0f
+                    val mirror = call.argument<Boolean>("mirror") ?: false
+                    val flipVertical = call.argument<Boolean>("flipVertical") ?: false
                     val videoPath = call.argument<String>("videoPath")
                     val imagePath = call.argument<String>("imagePath")
                     if (audioPath.isNullOrBlank() ||
@@ -157,6 +171,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                             durationMs,
                             if (videoPath.isNullOrBlank()) 0 else videoStartMs,
                             cropAspect,
+                            mirror,
+                            flipVertical,
                         ) { path, error ->
                             if (path != null) result.success(path)
                             else result.error("mux_failed", error ?: "Could not add the song", null)
