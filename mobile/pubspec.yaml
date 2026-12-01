@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.99+145
+version: 1.0.99+146
 
 environment:
   sdk: ^3.10.0
@@ -140,6 +140,10 @@ dependency_overrides:
   # 1.6.0 added startStream. The iOS kernel snapshot still compiles the Linux
   # plugin, so pin the 1.3.1 implementation that matches that interface.
   record_linux: 1.3.1
+  # flutter_contacts 1.1.9+2 force-unwraps AppDelegate.window while registering.
+  # This app uses a scene, so that nil window closed the process on launch.
+  flutter_contacts:
+    path: third_party/flutter_contacts
 
 dev_dependencies:
   flutter_test:
