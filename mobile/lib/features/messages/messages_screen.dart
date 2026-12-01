@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/auth/require_account.dart';
 import '../../core/navigation/app_routes.dart';
@@ -33,6 +36,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
   List<ConversationSummary> _conversations = const [];
   app_user.User? _me;
   int _tab = 0; // 0 = Chats, 1 = Requests
+  Timer? _liveTimer;
+  RealtimeChannel? _liveChannel;
 
   List<ConversationSummary> get _chats =>
       _conversations.where((c) => !c.isRequest).toList();
@@ -44,6 +49,32 @@ class _MessagesScreenState extends State<MessagesScreen> {
     super.initState();
     _tab = widget.initialTab == 1 ? 1 : 0;
     _load();
+    _liveTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      unawaited(_load(showLoading: false));
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveTimer?.cancel();
+    final channel = _liveChannel;
+    _liveChannel = null;
+    if (channel != null) {
+      unawaited(Supabase.instance.client.removeChannel(channel));
+    }
+    super.dispose();
+  }
+
+  void _listenForInbox(String userId) {
+    if (_liveChannel != null || userId.isEmpty) return;
+    try {
+      final channel = Supabase.instance.client.channel('dm-user:$userId');
+      _liveChannel = channel;
+      channel.onBroadcast(
+        event: 'inbox',
+        callback: (_) => unawaited(_load(showLoading: false)),
+      ).subscribe();
+    } catch (_) {}
   }
 
   Future<void> _load({bool showLoading = true}) async {
@@ -58,6 +89,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         _me = me;
         _conversations = conv;
       });
+      if (me != null) _listenForInbox(me.id);
     } finally {
       if (mounted && showLoading) setState(() => _loading = false);
     }
@@ -248,6 +280,8 @@ class _ThreadScreenState extends State<ThreadScreen>
   bool _accepting = false;
   List<MessageRow> _messages = const [];
   late String _myUserId;
+  Timer? _liveTimer;
+  RealtimeChannel? _liveChannel;
 
   @override
   void initState() {
@@ -261,6 +295,23 @@ class _ThreadScreenState extends State<ThreadScreen>
     _ensureMyUserId();
     _load();
     _loadAccess();
+    _liveTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_refreshSilently());
+    });
+    _listenForThread();
+  }
+
+  void _listenForThread() {
+    final id = _myUserId.trim();
+    if (id.isEmpty || _liveChannel != null) return;
+    try {
+      final channel = Supabase.instance.client.channel('dm-user:$id');
+      _liveChannel = channel;
+      channel.onBroadcast(
+        event: 'inbox',
+        callback: (_) => unawaited(_refreshSilently()),
+      ).subscribe();
+    } catch (_) {}
   }
 
   void _onStampTick() {
@@ -313,11 +364,18 @@ class _ThreadScreenState extends State<ThreadScreen>
       final me = await auth.getUserProfile();
       if (!mounted || me == null || me.id.trim().isEmpty) return;
       setState(() => _myUserId = me.id.trim());
+      _listenForThread();
     } catch (_) {}
   }
 
   @override
   void dispose() {
+    _liveTimer?.cancel();
+    final channel = _liveChannel;
+    _liveChannel = null;
+    if (channel != null) {
+      unawaited(Supabase.instance.client.removeChannel(channel));
+    }
     _stampCurve?.removeListener(_onStampTick);
     _stampAnim.dispose();
     _draft.dispose();
@@ -442,10 +500,38 @@ class _ThreadScreenState extends State<ThreadScreen>
     '😢',
   ];
 
+  bool _sameThread(List<MessageRow> next) {
+    if (next.length != _messages.length) return false;
+    for (var i = 0; i < next.length; i++) {
+      final a = _messages[i];
+      final b = next[i];
+      if (a.id != b.id ||
+          a.body != b.body ||
+          a.editedAt != b.editedAt ||
+          a.unsentAt != b.unsentAt ||
+          a.reactions.length != b.reactions.length) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<void> _refreshSilently() async {
     try {
       final msgs = await _service.getThread(widget.otherUserId, limit: 100);
-      if (mounted) setState(() => _messages = msgs);
+      if (!mounted || _sameThread(msgs)) return;
+      final grew = msgs.length > _messages.length;
+      setState(() => _messages = msgs);
+      if (grew) {
+        await Future.delayed(const Duration(milliseconds: 50));
+        if (_scroll.hasClients) {
+          _scroll.animateTo(
+            _scroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          );
+        }
+      }
     } catch (_) {
       // keep current state on failure
     }
@@ -925,9 +1011,7 @@ class _ThreadScreenState extends State<ThreadScreen>
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    onRefresh: _refreshSilently,
-                    child: GestureDetector(
+                : GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onHorizontalDragStart: (_) {
                       _stampDragging = true;
@@ -988,7 +1072,6 @@ class _ThreadScreenState extends State<ThreadScreen>
                       },
                     ),
                   ),
-                ),
           ),
           Padding(
             padding: const EdgeInsets.all(12),

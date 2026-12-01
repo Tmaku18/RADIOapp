@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ServiceMessagesController } from './service-messages.controller';
+import { DmRealtimeService } from './dm-realtime.service';
 import { ServiceMessagesService } from './service-messages.service';
 import { NotificationModule } from '../notifications/notification.module';
 import { PushNotificationModule } from '../push-notifications/push-notification.module';
@@ -16,7 +17,7 @@ import { ModerationModule } from '../moderation/moderation.module';
     ModerationModule,
   ],
   controllers: [ServiceMessagesController],
-  providers: [ServiceMessagesService],
+  providers: [ServiceMessagesService, DmRealtimeService],
   exports: [ServiceMessagesService],
 })
 export class ServiceMessagesModule {}

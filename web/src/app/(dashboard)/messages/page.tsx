@@ -88,6 +88,17 @@ function formatStamp(dateString: string): { day: string; time: string } {
   return { day, time };
 }
 
+function threadSignature(rows: MessageRow[]): string {
+  return rows
+    .map(
+      (m) =>
+        `${m.id}|${m.body}|${m.editedAt ?? ''}|${m.unsentAt ?? ''}|${(m.reactions ?? [])
+          .map((r) => `${r.userId}:${r.emoji}`)
+          .join(',')}`,
+    )
+    .join('\n');
+}
+
 export default function MessagesPage() {
   const searchParams = useSearchParams();
   const withUserId =
@@ -116,6 +127,7 @@ export default function MessagesPage() {
   const [hasSubscription, setHasSubscription] = useState(false);
   const [messagingBetaFree, setMessagingBetaFree] = useState(true);
   const threadEndRef = useRef<HTMLDivElement>(null);
+  const threadSignatureRef = useRef('');
   const [stampPull, setStampPull] = useState(0);
   const stampPullRef = useRef(0);
   const stampDrag = useRef<{
@@ -192,16 +204,16 @@ export default function MessagesPage() {
     if (wasHorizontal) hideStamps();
   };
 
-  const loadConversations = useCallback(async () => {
-    setLoadingConversations(true);
+  const loadConversations = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoadingConversations(true);
     try {
       const res = await messagesApi.listConversations({ search: search.trim() || undefined });
       setConversations(res.data as ConversationSummary[]);
     } catch (e) {
       console.error('Failed to load conversations:', e);
-      setConversations([]);
+      if (!opts?.silent) setConversations([]);
     } finally {
-      setLoadingConversations(false);
+      if (!opts?.silent) setLoadingConversations(false);
     }
   }, [search]);
 
@@ -219,6 +231,7 @@ export default function MessagesPage() {
       try {
         const res = await messagesApi.getThread(otherUserId, { limit: 100 });
         const rows = (res.data as MessageRow[]) ?? [];
+        threadSignatureRef.current = threadSignature(rows);
         setMessages(rows);
         if (rows.length > 0) {
           const lastMessageId = rows[rows.length - 1]?.id;
@@ -307,17 +320,31 @@ export default function MessagesPage() {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const refreshThreadSilent = useCallback(async (otherUserId: string) => {
+    try {
+      const res = await messagesApi.getThread(otherUserId, { limit: 100 });
+      const rows = (res.data as MessageRow[]) ?? [];
+      const signature = threadSignature(rows);
+      if (signature === threadSignatureRef.current) return;
+      threadSignatureRef.current = signature;
+      setMessages(rows);
+      const lastMessageId = rows[rows.length - 1]?.id;
+      if (lastMessageId) {
+        void messagesApi.markThreadRead(otherUserId, lastMessageId);
+        void loadConversations({ silent: true });
+      }
+    } catch {
+      // Keep the thread on screen if a background check fails.
+    }
+  }, [loadConversations]);
+
   useEffect(() => {
-    if (!myId || !selectedOther?.userId || !messagesRealtimeClient) return;
+    if (!myId || !messagesRealtimeClient) return;
     const channel = messagesRealtimeClient
-      .channel(`dm-updates-${myId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_messages', filter: `sender_id=eq.${myId}` }, () => {
-        loadConversations();
-        if (selectedOther?.userId) void loadThread(selectedOther.userId);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_messages', filter: `recipient_id=eq.${myId}` }, () => {
-        loadConversations();
-        if (selectedOther?.userId) void loadThread(selectedOther.userId);
+      .channel(`dm-user:${myId}`)
+      .on('broadcast', { event: 'inbox' }, () => {
+        void loadConversations({ silent: true });
+        if (selectedOther?.userId) void refreshThreadSilent(selectedOther.userId);
       })
       .subscribe();
     channelRef.current = channel;
@@ -325,7 +352,7 @@ export default function MessagesPage() {
       void messagesRealtimeClient.removeChannel(channel);
       channelRef.current = null;
     };
-  }, [myId, selectedOther?.userId, loadConversations, loadThread]);
+  }, [myId, selectedOther?.userId, loadConversations, refreshThreadSilent]);
 
   useEffect(() => {
     if (!myId || !selectedOther?.userId || !messagesRealtimeClient) return;
@@ -352,13 +379,14 @@ export default function MessagesPage() {
   }, [myId, selectedOther?.userId]);
 
   useEffect(() => {
-    if (!selectedOther?.userId) return;
+    if (!myId) return;
     const interval = setInterval(() => {
-      loadConversations();
-      loadThread(selectedOther.userId);
-    }, 30000);
+      if (document.visibilityState !== 'visible') return;
+      void loadConversations({ silent: true });
+      if (selectedOther?.userId) void refreshThreadSilent(selectedOther.userId);
+    }, 2000);
     return () => clearInterval(interval);
-  }, [selectedOther?.userId, loadConversations, loadThread]);
+  }, [myId, selectedOther?.userId, loadConversations, refreshThreadSilent]);
 
   const resolveMessageType = (file: File): 'image' | 'video' | 'voice' => {
     if (file.type.startsWith('image/')) return 'image';

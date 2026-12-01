@@ -15,6 +15,7 @@ import { presignLogicalPut, r2Enabled } from '../common/r2-storage';
 import { randomUUID } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { ImageModerationService } from '../moderation/image-moderation.service';
+import { DmRealtimeService } from './dm-realtime.service';
 
 export type MessageType = 'text' | 'image' | 'video' | 'voice' | 'post_share';
 
@@ -106,6 +107,7 @@ export class ServiceMessagesService {
     private readonly proNetworkSubscription: ProNetworkSubscriptionService,
     private readonly usersService: UsersService,
     private readonly imageModeration: ImageModerationService,
+    private readonly dmRealtime: DmRealtimeService,
   ) {}
 
   private isMissingUserFollowsTable(error: unknown): boolean {
@@ -304,6 +306,7 @@ export class ServiceMessagesService {
     if (error && !this.isMissingTableError(error, 'dm_conversation_accepts')) {
       throw new Error(`Failed to accept conversation: ${error.message}`);
     }
+    this.dmRealtime.ping([userId, otherUserId]);
     return { ok: true };
   }
 
@@ -810,6 +813,7 @@ export class ServiceMessagesService {
       },
     });
 
+    this.dmRealtime.ping([input.senderId, input.recipientId]);
     return msg;
   }
 
@@ -821,7 +825,7 @@ export class ServiceMessagesService {
     const supabase = getSupabaseClient();
     const { data: message, error: findError } = await supabase
       .from('service_messages')
-      .select('id, sender_id, created_at, unsent_at, message_type')
+      .select('id, sender_id, recipient_id, created_at, unsent_at, message_type')
       .eq('id', messageId)
       .single();
     if (findError || !message) throw new NotFoundException('Message not found');
@@ -848,6 +852,7 @@ export class ServiceMessagesService {
       .eq('id', messageId)
       .eq('sender_id', userId);
     if (error) throw new Error(`Failed to edit message: ${error.message}`);
+    this.dmRealtime.ping([userId, message.recipient_id]);
     return { ok: true, editedAt };
   }
 
@@ -858,7 +863,7 @@ export class ServiceMessagesService {
     const supabase = getSupabaseClient();
     const { data: message, error: findError } = await supabase
       .from('service_messages')
-      .select('id, sender_id, unsent_at')
+      .select('id, sender_id, recipient_id, unsent_at')
       .eq('id', messageId)
       .single();
     if (findError || !message) throw new NotFoundException('Message not found');
@@ -881,6 +886,7 @@ export class ServiceMessagesService {
       .eq('id', messageId)
       .eq('sender_id', userId);
     if (error) throw new Error(`Failed to unsend message: ${error.message}`);
+    this.dmRealtime.ping([userId, message.recipient_id]);
     return { ok: true, unsentAt };
   }
 
@@ -890,7 +896,7 @@ export class ServiceMessagesService {
     emoji: string,
   ): Promise<{ ok: true }> {
     const supabase = getSupabaseClient();
-    await this.ensureParticipant(messageId, userId);
+    const participants = await this.participantIds(messageId, userId);
     const { error } = await supabase.from('message_reactions').upsert(
       {
         message_id: messageId,
@@ -900,6 +906,7 @@ export class ServiceMessagesService {
       { onConflict: 'message_id,user_id,emoji', ignoreDuplicates: true },
     );
     if (error) throw new Error(`Failed to add reaction: ${error.message}`);
+    this.dmRealtime.ping(participants);
     return { ok: true };
   }
 
@@ -909,6 +916,7 @@ export class ServiceMessagesService {
     emoji: string,
   ): Promise<{ ok: true }> {
     const supabase = getSupabaseClient();
+    const participants = await this.participantIds(messageId, userId);
     const { error } = await supabase
       .from('message_reactions')
       .delete()
@@ -916,6 +924,7 @@ export class ServiceMessagesService {
       .eq('user_id', userId)
       .eq('emoji', emoji);
     if (error) throw new Error(`Failed to remove reaction: ${error.message}`);
+    this.dmRealtime.ping(participants);
     return { ok: true };
   }
 
@@ -1044,10 +1053,10 @@ export class ServiceMessagesService {
     };
   }
 
-  private async ensureParticipant(
+  private async participantIds(
     messageId: string,
     userId: string,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const supabase = getSupabaseClient();
     const { data: msg, error } = await supabase
       .from('service_messages')
@@ -1058,6 +1067,7 @@ export class ServiceMessagesService {
     if (msg.sender_id !== userId && msg.recipient_id !== userId) {
       throw new ForbiddenException('Not a participant in this thread');
     }
+    return [msg.sender_id as string, msg.recipient_id as string];
   }
 
   private async getConversationReadAt(
