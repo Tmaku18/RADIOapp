@@ -165,7 +165,8 @@ export class ArtistLiveService {
           inputUid: liveInputUid,
           rtmpUrl: details.rtmps?.url || 'rtmps://live.cloudflare.com:443/live/',
           streamKey: details.rtmps?.streamKey || null,
-          webRtcUrl: details.webRTC?.url || null,
+          webRtcUrl:
+            details.webRTC?.url || this.cloudflareStream.buildWhipUrl(liveInputUid),
           watchUrl: null,
         };
       } catch (e) {
@@ -178,7 +179,7 @@ export class ArtistLiveService {
           inputUid: liveInputUid,
           rtmpUrl: 'rtmps://live.cloudflare.com:443/live/',
           streamKey: null,
-          webRtcUrl: null,
+          webRtcUrl: this.cloudflareStream.buildWhipUrl(liveInputUid),
           watchUrl: null,
         };
       }
@@ -196,7 +197,8 @@ export class ArtistLiveService {
     const inputUid = created.uid;
     const rtmpUrl = created.rtmps?.url || null;
     const streamKey = created.rtmps?.streamKey || null;
-    const webRtcUrl = created.webRTC?.url || null;
+    const webRtcUrl =
+      created.webRTC?.url || this.cloudflareStream.buildWhipUrl(inputUid);
     // The webRTC URL is a publish endpoint, not a viewer URL — viewer playback
     // URLs are derived from buildPlaybackUrls(). Don't expose it as watchUrl.
     const watchUrl = null;

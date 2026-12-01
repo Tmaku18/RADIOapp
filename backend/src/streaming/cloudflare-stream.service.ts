@@ -52,13 +52,28 @@ export class CloudflareStreamService {
    * be shared with viewers.
    */
   buildWhepUrl(uid?: string | null): string | null {
-    const code = (
+    const code = this.customerCode();
+    if (!uid || !code) return null;
+    return `https://customer-${code}.cloudflarestream.com/${uid}/webRTC/play`;
+  }
+
+  /**
+   * WHIP publish URL for a live input. Cloudflare sometimes omits `webRTC.url`
+   * on an existing input; the phone broadcaster needs this or it can only show
+   * RTMP/OBS instructions.
+   */
+  buildWhipUrl(uid?: string | null): string | null {
+    const code = this.customerCode();
+    if (!uid || !code) return null;
+    return `https://customer-${code}.cloudflarestream.com/${uid}/webRTC/publish`;
+  }
+
+  private customerCode(): string {
+    return (
       process.env.CLOUDFLARE_STREAM_CUSTOMER_CODE ||
       process.env.CLOUDFLARE_STREAM_CUSTOMER_SUBDOMAIN ||
       ''
     ).trim();
-    if (!uid || !code) return null;
-    return `https://customer-${code}.cloudflarestream.com/${uid}/webRTC/play`;
   }
 
   async request<T>(
@@ -110,7 +125,7 @@ export class CloudflareStreamService {
       inputUid: created.uid,
       rtmpUrl: created.rtmps?.url || 'rtmps://live.cloudflare.com:443/live/',
       streamKey: created.rtmps?.streamKey || null,
-      webRtcUrl: created.webRTC?.url || null,
+      webRtcUrl: created.webRTC?.url || this.buildWhipUrl(created.uid),
       whepUrl: this.buildWhepUrl(created.uid),
       hlsUrl: playback.hlsUrl,
       watchUrl: playback.watchUrl,
@@ -128,7 +143,7 @@ export class CloudflareStreamService {
         inputUid: details.uid,
         rtmpUrl: details.rtmps?.url || 'rtmps://live.cloudflare.com:443/live/',
         streamKey: details.rtmps?.streamKey || null,
-        webRtcUrl: details.webRTC?.url || null,
+        webRtcUrl: details.webRTC?.url || this.buildWhipUrl(details.uid || uid),
         whepUrl: this.buildWhepUrl(details.uid),
         hlsUrl: playback.hlsUrl,
         watchUrl: playback.watchUrl,
@@ -142,7 +157,7 @@ export class CloudflareStreamService {
         inputUid: uid,
         rtmpUrl: 'rtmps://live.cloudflare.com:443/live/',
         streamKey: null,
-        webRtcUrl: null,
+        webRtcUrl: this.buildWhipUrl(uid),
         whepUrl: this.buildWhepUrl(uid),
         hlsUrl: playback.hlsUrl,
         watchUrl: playback.watchUrl,

@@ -52,7 +52,35 @@ class WhipBroadcaster {
     for (final track in _localStream!.getAudioTracks()) {
       track.enabled = true;
     }
+    await useConnectedMic();
     return _localStream!;
+  }
+
+  /// Prefer a headset or headphone mic when one is plugged in. Otherwise use
+  /// the phone microphone. Empty device labels are left to the system route.
+  Future<void> useConnectedMic() async {
+    try {
+      final devices = await navigator.mediaDevices.enumerateDevices();
+      final headset = RegExp(
+        r'headphone|headset|airpod|earpod|earbud|buds|bluetooth|hands-?free',
+        caseSensitive: false,
+      );
+      String? headsetId;
+      String? phoneId;
+      for (final device in devices) {
+        if (device.kind != 'audioinput' || device.deviceId.isEmpty) continue;
+        if (headset.hasMatch(device.label)) {
+          headsetId ??= device.deviceId;
+        } else if (device.label.trim().isNotEmpty) {
+          phoneId ??= device.deviceId;
+        }
+      }
+      final pick = headsetId ?? phoneId;
+      if (pick == null) return;
+      await Helper.selectAudioInput(pick);
+    } catch (e) {
+      debugPrint('WhipBroadcaster.useConnectedMic: $e');
+    }
   }
 
   /// Acquire camera/mic (if needed), then negotiate a WHIP session.

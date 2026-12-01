@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/audio/headphone_route.dart';
 import '../../core/audio/station_cue_player.dart';
@@ -44,10 +43,6 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   String? _statusText;
   Map<String, dynamic>? _ingest;
   String? _sessionId;
-  // 'device' = broadcast from this phone (WHIP); 'obs' = external encoder via
-  // RTMP. Only one publishes to Cloudflare at a time — switching to 'obs'
-  // releases the phone camera/mic so the encoder can take over.
-  String _streamSource = 'device';
   bool _didSoftPauseRadio = false;
   bool _keepRadioPaused = false;
   bool _headphones = false;
@@ -63,9 +58,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     // Mute radio immediately — opening camera/mic must not un-duck a quiet
     // radio stream into a sudden full-volume blast.
     unawaited(_softPauseRadio());
-    if (widget.hostType == 'dj') {
-      unawaited(_watchHeadphones());
-    }
+    unawaited(_watchHeadphones());
     _renderer.initialize().then((_) {
       if (!mounted) return;
       // Re-bind if WHIP already attached a stream before init finished.
@@ -160,15 +153,21 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     _headphones = on;
     _headphonesKnown = known;
     if (!on) {
-      unawaited(_softPauseRadio());
-      if (was && _live2 && _streamSource == 'device') {
-        unawaited(_abortBecauseSpeakers());
+      if (_djNeedsHeadphones) {
+        unawaited(_softPauseRadio());
+        if (was && _live2) unawaited(_abortBecauseSpeakers());
+      } else if (_live2) {
+        unawaited(_retargetMic());
       }
     } else if (!_live2) {
-      _keepRadioPaused = false;
-      unawaited(_softResumeRadioIfNeeded());
-    } else if (_streamSource == 'device') {
+      if (_djNeedsHeadphones) {
+        _keepRadioPaused = false;
+        unawaited(_softResumeRadioIfNeeded());
+      }
+    } else if (_djNeedsHeadphones) {
       unawaited(_syncGoLiveCue());
+    } else {
+      unawaited(_retargetMic());
     }
     if (mounted) setState(() {});
   }
@@ -240,6 +239,22 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     } catch (_) {}
   }
 
+  Future<void> _retargetMic() async {
+    if (!_live2 || _djNeedsHeadphones) return;
+    await _prepareCapture();
+    await _broadcaster.useConnectedMic();
+  }
+
+  /// Headphones and headsets stay on that route. The phone mic and speaker
+  /// are used when nothing else is connected.
+  Future<void> _prepareCapture() async {
+    if (_djNeedsHeadphones || _headphones) {
+      await AudioPlayerService.prepareForHeadphoneBroadcast();
+    } else {
+      await AudioPlayerService.prepareForBroadcast();
+    }
+  }
+
   Future<void> _start() async {
     setState(() {
       _loading = true;
@@ -257,11 +272,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
         return;
       }
       await _softPauseRadio();
-      if (_djNeedsHeadphones) {
-        await AudioPlayerService.prepareForHeadphoneBroadcast();
-      } else {
-        await AudioPlayerService.prepareForBroadcast();
-      }
+      await _prepareCapture();
       final data = await _live.start(
         title: _title.text.trim().isEmpty ? null : _title.text.trim(),
         description:
@@ -280,14 +291,26 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       final whipUrl = _ingest?['webRtcUrl'] as String?;
 
       if (whipUrl == null || whipUrl.isEmpty) {
-        // Backend didn't return a WebRTC publish URL — fall back to showing
-        // the RTMP details so the user can broadcast with an encoder.
+        if (sessionCreated) {
+          try {
+            await _live.stop();
+          } catch (_) {}
+        }
+        _sessionId = null;
+        _ingest = null;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not start the phone camera. Try again in a moment.',
+            ),
+          ),
+        );
         setState(() {
-          _live2 = true;
-          _streamSource = 'obs';
-          _statusText = 'Live session created. Use the RTMP details below.';
+          _live2 = false;
+          _statusText = null;
+          _loading = false;
         });
-        _startCueLoop();
         return;
       }
 
@@ -317,7 +340,6 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       if (mounted) {
         setState(() {
           _live2 = true;
-          _streamSource = 'device';
           _micOn = true;
           _camOn = wantVideo;
           _statusText = 'Connecting to stream…';
@@ -371,74 +393,6 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     }
   }
 
-  /// Switch the publishing source while live. Only one source may publish to
-  /// the Cloudflare input at a time, so switching to OBS releases the phone
-  /// camera/mic, and switching back re-acquires them and renegotiates WHIP.
-  Future<void> _setSource(String source) async {
-    if (source == _streamSource || _loading) return;
-    final whipUrl = _ingest?['webRtcUrl'] as String?;
-    if (source == 'device' && (whipUrl == null || whipUrl.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('In-app broadcasting is unavailable for this session.'),
-        ),
-      );
-      return;
-    }
-    setState(() => _loading = true);
-    try {
-      if (source == 'obs') {
-        await _broadcaster.dispose();
-        _renderer.srcObject = null;
-        if (!mounted) return;
-        setState(() {
-          _streamSource = 'obs';
-          _camOn = false;
-          _statusText = null;
-        });
-      } else {
-        final wantVideo = widget.hostType != 'dj';
-        setState(() => _statusText =
-            wantVideo ? 'Requesting camera & mic…' : 'Requesting microphone…');
-        if (_djNeedsHeadphones && !_headphones) {
-          throw Exception('Plug in headphones or a headset before going live.');
-        }
-        if (_djNeedsHeadphones) {
-          await AudioPlayerService.prepareForHeadphoneBroadcast();
-        } else {
-          await AudioPlayerService.prepareForBroadcast();
-        }
-        final local = await _broadcaster.acquireLocalMedia(video: wantVideo);
-        _renderer.srcObject = local;
-        if (mounted) {
-          setState(() {
-            _streamSource = 'device';
-            _micOn = true;
-            _camOn = wantVideo;
-            _statusText = 'Connecting to stream…';
-          });
-        }
-        final stream = await _broadcaster.start(whipUrl!, video: wantVideo);
-        _renderer.srcObject = stream;
-        try {
-          await _live.markPublishing(sessionId: _sessionId, ingestMode: 'whip');
-        } catch (_) {}
-        if (!mounted) return;
-        setState(() {
-          _statusText = null;
-        });
-        _startCueLoop();
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Switch failed: $e')));
-      setState(() => _statusText = null);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   Future<bool> _confirmEndLive() async {
     if (!_live2 && _sessionId == null) return true;
     final confirmed = await showDialog<bool>(
@@ -482,7 +436,6 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
         _live2 = false;
         _ingest = null;
         _sessionId = null;
-        _streamSource = 'device';
         _statusText = null;
       });
       await _softResumeRadioIfNeeded();
@@ -630,8 +583,9 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'Broadcasts straight from your phone camera and mic. You can switch '
-          'cameras and mute once you go live.',
+          'Uses your phone camera and whatever mic is connected — the phone, '
+          'headphones, or a headset. You can switch cameras and mute once you '
+          'are live.',
         ),
       ],
     );
@@ -659,11 +613,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
                 else
                   Center(
                     child: Text(
-                      _streamSource == 'obs'
-                          ? 'Streaming via OBS / encoder'
-                          : (!_camOn
-                              ? 'Camera off'
-                              : (_statusText ?? 'Connecting…')),
+                      !_camOn ? 'Camera off' : (_statusText ?? 'Connecting…'),
                       style: const TextStyle(color: Colors.white70),
                     ),
                   ),
@@ -719,13 +669,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: Column(
               children: [
-                _buildSourceToggle(),
-                const SizedBox(height: 12),
-                if (_streamSource == 'obs') ...[
-                  _buildRtmpDetails(),
-                  const SizedBox(height: 12),
-                ] else
-                  Row(
+                Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       _controlButton(
@@ -780,7 +724,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
                         },
                       ),
                     ],
-                  ),
+                ),
                 const SizedBox(height: 12),
                 if (_sessionId != null)
                   Expanded(
@@ -817,78 +761,6 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
               ],
             ),
           ),
-        ),
-      ],
-    );
-  }
-
-  /// Lets the host pick where the broadcast comes from: this phone (WHIP) or an
-  /// external encoder such as OBS (RTMP). Hidden when in-app broadcasting isn't
-  /// available for the session, since OBS is then the only option.
-  Widget _buildSourceToggle() {
-    final whipUrl = _ingest?['webRtcUrl'] as String?;
-    final canUseDevice = whipUrl != null && whipUrl.isNotEmpty;
-    if (!canUseDevice) return const SizedBox.shrink();
-    return SegmentedButton<String>(
-      segments: const [
-        ButtonSegment(
-          value: 'device',
-          label: Text('This phone'),
-          icon: Icon(Icons.smartphone),
-        ),
-        ButtonSegment(
-          value: 'obs',
-          label: Text('OBS / encoder'),
-          icon: Icon(Icons.dvr),
-        ),
-      ],
-      selected: {_streamSource},
-      onSelectionChanged: _loading
-          ? null
-          : (selection) => _setSource(selection.first),
-    );
-  }
-
-  Widget _buildRtmpDetails() {
-    final rtmpUrl = _ingest?['rtmpUrl']?.toString() ?? '';
-    final streamKey = _ingest?['streamKey']?.toString() ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Point your encoder at these and start streaming:',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        _copyRow('RTMP URL', rtmpUrl),
-        const SizedBox(height: 4),
-        _copyRow('Stream key', streamKey),
-      ],
-    );
-  }
-
-  Widget _copyRow(String label, String value) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            '$label: $value',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.copy, size: 18),
-          onPressed: value.isEmpty
-              ? null
-              : () {
-                  Clipboard.setData(ClipboardData(text: value));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('$label copied')),
-                  );
-                },
         ),
       ],
     );
