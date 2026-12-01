@@ -48,6 +48,7 @@ import { StudiosModule } from './studios/studios.module';
 import { GrowthModule } from './growth/growth.module';
 import { FlagsModule } from './flags/flags.module';
 import { FansModule } from './fans/fans.module';
+import { NewsSignupsModule } from './news-signups/news-signups.module';
 import { LoggerModule } from './common/logger';
 import { SentryModule } from './common/sentry';
 import { RequestIdMiddleware } from './common/middleware';
@@ -102,6 +103,7 @@ import { RequestIdMiddleware } from './common/middleware';
     GrowthModule,
     FlagsModule,
     FansModule,
+    NewsSignupsModule,
   ],
   controllers: [AppController],
   providers: [

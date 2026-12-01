@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { NETWORX_LOGO, NETWORX_LOGO_LIGHT } from '@/lib/brand-assets';
 import { DEFAULT_STATION_ID } from '@/data/station-map';
 import { signalRadioNavIntent } from '@/lib/playback-preferences';
+import { BetaDownloadPopup, openBetaDownload } from '@/components/marketing/BetaDownloadPopup';
 
 const LOGO_SRC = NETWORX_LOGO;
 const LOGO_SRC_LIGHT = NETWORX_LOGO_LIGHT;
@@ -121,6 +122,13 @@ export default function MarketingLayout({
               >
                 Tune In
               </Link>
+              <button
+                type="button"
+                onClick={() => openBetaDownload()}
+                className="hidden sm:inline-flex items-center justify-center rounded-md border border-cyan-400 px-3 py-2 text-cyan-200 font-dim-mono text-[10px] tracking-wider uppercase hover:bg-cyan-400 hover:text-black"
+              >
+                Get the beta
+              </button>
               <Link
                 href="/signup"
                 className="inline-flex items-center justify-center rounded-md bg-cyan-400 px-4 py-2 text-black font-dim-mono text-xs tracking-wider uppercase hover:bg-white glow-cyan"
@@ -246,6 +254,7 @@ export default function MarketingLayout({
           </div>
         </div>
       </footer>
+      <BetaDownloadPopup />
     </div>
   );
 }

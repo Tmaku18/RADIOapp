@@ -141,7 +141,7 @@ api.interceptors.request.use(
       '/chat/status',
       '/pro-networx/public/directory',
     ];
-    const publicWriteEndpoints = ['/radio/presence'];
+    const publicWriteEndpoints = ['/radio/presence', '/news-signups'];
     const url = config.url ?? '';
     const method = config.method?.toLowerCase() ?? 'get';
     const path = url.split('?')[0];
@@ -2548,6 +2548,11 @@ export const chatApi = {
   getStatus: () => api.get('/chat/status', { timeout: 10000 }),
   sendEmoji: (emoji: string, radioId?: string) =>
     api.post('/chat/emoji', { emoji, radioId }, { timeout: 10000 }),
+};
+
+export const newsSignupsApi = {
+  create: (email: string) =>
+    api.post<{ ok: true }>('/news-signups', { email, source: 'beta_popup' }),
 };
 
 export const profileStoriesApi = {
