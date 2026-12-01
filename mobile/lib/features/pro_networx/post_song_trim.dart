@@ -93,17 +93,21 @@ class SongRecordSource {
       case 'discover':
         final url = choice.song.discoverClipUrl?.trim() ?? '';
         if (url.isEmpty) return null;
+        final relative = (choice.startSeconds - choice.song.discoverStartSeconds)
+            .clamp(0.0, 60.0);
         return SongRecordSource(
           url: url,
-          audioStartMs: 0,
+          audioStartMs: (relative * 1000).round(),
           recordSeconds: seconds,
         );
       case 'sample':
         final url = choice.song.sampleUrl?.trim() ?? '';
         if (url.isEmpty) return null;
+        final relative = (choice.startSeconds - choice.song.sampleStartSeconds)
+            .clamp(0.0, 60.0);
         return SongRecordSource(
           url: url,
-          audioStartMs: 0,
+          audioStartMs: (relative * 1000).round(),
           recordSeconds: seconds,
         );
       default:

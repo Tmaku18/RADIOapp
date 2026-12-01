@@ -382,6 +382,15 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
         child: Wrap(
           children: [
             ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('Record with a song'),
+              subtitle: const Text('Pick a section, then record'),
+              onTap: () {
+                Navigator.pop(ctx);
+                unawaited(_recordWithSong());
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take photo'),
               onTap: () {
@@ -395,15 +404,6 @@ class _ProCreatePostScreenState extends State<ProCreatePostScreen> {
               onTap: () {
                 Navigator.pop(ctx);
                 _pickImage(ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Record with a song'),
-              subtitle: const Text('Pick a section, then record'),
-              onTap: () {
-                Navigator.pop(ctx);
-                unawaited(_recordWithSong());
               },
             ),
             ListTile(

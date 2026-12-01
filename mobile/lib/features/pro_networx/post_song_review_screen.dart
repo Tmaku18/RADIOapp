@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/services/audio_player_service.dart';
 import '../../core/services/social_share.dart';
+import '../../widgets/clip_window_sheet.dart';
 import 'post_song_trim.dart';
 
 /// What the composer should do after the Snapchat-style review.
@@ -359,10 +360,49 @@ class _PostSongReviewScreenState extends State<PostSongReviewScreen> {
     if (end > max) end = max;
     if (start > max) start = max;
     if (end < start) end = start;
+    final baked = PostSongTrim.bake(
+      sectionAudioStartMs: widget.audioStartMs,
+      trimStartMs: _trimStartMs,
+      trimEndMs: _trimEndMs,
+    );
+    final songStart = clipFmtTime(baked.audioStartMs / 1000);
+    final songEnd = clipFmtTime((baked.audioStartMs + baked.durationMs) / 1000);
+    final songLength = clipFmtLen(baked.durationMs / 1000);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6, left: 8, right: 8),
+          child: Text.rich(
+            TextSpan(
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              children: [
+                const TextSpan(text: 'Song '),
+                TextSpan(
+                  text: songStart,
+                  style: const TextStyle(
+                    color: kClipStartColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const TextSpan(text: ' – '),
+                TextSpan(
+                  text: songEnd,
+                  style: const TextStyle(
+                    color: kClipEndColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextSpan(text: '  ($songLength)'),
+              ],
+            ),
+          ),
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 4, left: 8, right: 8),
