@@ -49,7 +49,18 @@ class AppTutorial {
     return creator ? _artistSteps : _listenerSteps;
   }
 
+  static const _betaWelcome = TutorialStep(
+    title: 'Welcome to the beta',
+    body:
+        'Thanks for your feedback and for taking part. After the beta ends, '
+        'every tester gets one month free.\n\n'
+        'You have full access to the app right now. Some features will stay '
+        'exclusive to Pro subscribers.',
+    nav: TutorialNavTarget.home,
+  );
+
   static const _listenerSteps = <TutorialStep>[
+    _betaWelcome,
     TutorialStep(
       title: 'Welcome to Networx',
       body:
@@ -179,6 +190,7 @@ class AppTutorial {
   ];
 
   static const _artistSteps = <TutorialStep>[
+    _betaWelcome,
     TutorialStep(
       title: 'Welcome, creator',
       body:
