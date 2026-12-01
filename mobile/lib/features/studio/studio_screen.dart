@@ -47,6 +47,7 @@ class _StudioScreenState extends State<StudioScreen>
   List<LibrarySong> _favorites = const [];
   String? _activeSongId;
   String? _preparingSongId;
+  String? _deletingSongId;
   bool _isPlaying = false;
   StreamSubscription<PlayerState>? _playerStateSub;
 
@@ -364,6 +365,49 @@ class _StudioScreenState extends State<StudioScreen>
     if (updated == true && mounted) await _load();
   }
 
+  Future<void> _deleteSong(Song song) async {
+    if (_deletingSongId != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete song?'),
+        content: Text(
+          'Delete "${song.title}"? This removes the song from My Songs and the radio. It cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deletingSongId = song.id);
+    try {
+      await _songs.deleteSong(song.id);
+      if (_activeSongId == song.id) {
+        await _player.stop();
+      }
+      if (!mounted) return;
+      setState(() {
+        _items = _items.where((item) => item.id != song.id).toList();
+        if (_activeSongId == song.id) _activeSongId = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete this song: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _deletingSongId = null);
+    }
+  }
+
   Future<void> _renameSong(Song song) async {
     final next = await showDialog<String>(
       context: context,
@@ -647,6 +691,35 @@ class _StudioScreenState extends State<StudioScreen>
                                                   Icons.edit_outlined,
                                                   size: 18,
                                                 ),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Delete song',
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                                constraints:
+                                                    const BoxConstraints(
+                                                  minWidth: 32,
+                                                  minHeight: 32,
+                                                ),
+                                                onPressed: _deletingSongId ==
+                                                        s.id
+                                                    ? null
+                                                    : () => _deleteSong(s),
+                                                icon: _deletingSongId == s.id
+                                                    ? const SizedBox(
+                                                        width: 18,
+                                                        height: 18,
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                      )
+                                                    : Icon(
+                                                        Icons.delete_outline,
+                                                        size: 18,
+                                                        color: scheme.error,
+                                                      ),
                                               ),
                                             ],
                                           ),

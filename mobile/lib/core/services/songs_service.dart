@@ -751,6 +751,11 @@ class SongsService {
     return null;
   }
 
+  /// Delete a song the signed-in artist uploaded. The API rejects anyone else.
+  Future<void> deleteSong(String songId) async {
+    await _api.delete('songs/$songId');
+  }
+
   /// Rename a song the signed-in artist uploaded.
   Future<String> updateTitle(String songId, String title) async {
     final res = await _api.patch('songs/$songId', {'title': title.trim()});

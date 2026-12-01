@@ -106,6 +106,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   final TextEditingController _endCtrl = TextEditingController();
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<PlayerState>? _playerStateSub;
+  Timer? _playheadTimer;
 
   double _duration = 0;
   double _start = 0;
@@ -158,26 +159,67 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
     _positionSub = _player.positionStream.listen(_onPosition);
     _playerStateSub = _player.playerStateStream.listen((state) {
       if (!mounted || !_previewActive) return;
-      final playing = state.playing;
+      final finished = state.processingState == ProcessingState.completed;
+      final playing = state.playing && !finished;
+      if (finished) {
+        unawaited(_finishPreview(_player.position.inMilliseconds / 1000.0));
+        return;
+      }
       if (playing != _isPlaying) {
         setState(() => _isPlaying = playing);
+        if (playing) {
+          _armPlayhead();
+        } else {
+          _playheadTimer?.cancel();
+        }
       }
     });
   }
 
-  void _onPosition(Duration pos) {
+  /// Reads the player clock directly. [positionStream] can stay quiet on the
+  /// first play, so the bar would not move until a later pause.
+  void _armPlayhead() {
+    _playheadTimer?.cancel();
+    _playheadTimer = Timer.periodic(const Duration(milliseconds: 80), (_) {
+      if (!mounted || !_isPlaying || _loopSeeking) return;
+      _applyLivePosition(_player.position.inMilliseconds / 1000.0);
+    });
+  }
+
+  void _applyLivePosition(double secs) {
     if (!mounted || !_previewActive || _loopSeeking) return;
-    final secs = pos.inMilliseconds / 1000.0;
+    final limit = _duration > 0 ? _duration : secs;
+    if (_player.processingState == ProcessingState.completed) {
+      unawaited(_finishPreview(secs));
+      return;
+    }
     // Loop inside the selected window on the full track (no setClip).
-    if (secs >= _end - 0.04) {
+    if (_end > _start && secs >= _end - 0.04) {
       unawaited(_seekToWindowStart());
       return;
     }
-    if ((secs - _playhead).abs() >= 0.05) {
-      setState(
-        () => _playhead = secs.clamp(0, _duration > 0 ? _duration : secs),
-      );
+    final next = secs.clamp(0, limit).toDouble();
+    if ((next - _playhead).abs() >= 0.04) {
+      setState(() => _playhead = next);
     }
+  }
+
+  void _onPosition(Duration pos) {
+    _applyLivePosition(pos.inMilliseconds / 1000.0);
+  }
+
+  Future<void> _finishPreview(double secs) async {
+    _playheadTimer?.cancel();
+    try {
+      await _player.pause();
+    } catch (_) {}
+    if (!mounted) return;
+    final limit = _duration > 0 ? _duration : secs;
+    setState(() {
+      _isPlaying = false;
+      _previewActive = false;
+      _playhead = secs.clamp(0, limit).toDouble();
+    });
   }
 
   Future<void> _seekToWindowStart() async {
@@ -300,6 +342,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
 
   Future<void> _pausePreviewKeepSession() async {
     if (!_previewActive) return;
+    _playheadTimer?.cancel();
     try {
       await _player.pause();
     } catch (_) {}
@@ -316,6 +359,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
         await _softPauseRadio();
         await _player.play();
         if (mounted) setState(() => _isPlaying = true);
+        _armPlayhead();
       } catch (_) {}
       return;
     }
@@ -328,14 +372,18 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
       // Full-track playback so the playhead maps to absolute timestamps.
       await _player.setLoopMode(LoopMode.off);
       await _player.setClip();
+      if (_player.processingState == ProcessingState.completed) {
+        await _player.seek(Duration.zero);
+      }
       await _player.seek(Duration(milliseconds: (_start * 1000).round()));
-      await _player.play();
       if (!mounted) return;
       setState(() {
         _previewActive = true;
         _isPlaying = true;
         _playhead = _start;
       });
+      _armPlayhead();
+      await _player.play();
     } catch (_) {
       await _softResumeRadioIfNeeded();
       if (mounted) {
@@ -348,6 +396,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
   }
 
   Future<void> _stopPreview() async {
+    _playheadTimer?.cancel();
     try {
       await _player.pause();
       await _player.setLoopMode(LoopMode.off);
@@ -401,6 +450,7 @@ class _ClipWindowSheetState extends State<ClipWindowSheet> {
 
   @override
   void dispose() {
+    _playheadTimer?.cancel();
     _positionSub?.cancel();
     _playerStateSub?.cancel();
     _startCtrl.dispose();
