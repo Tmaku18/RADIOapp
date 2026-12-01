@@ -337,8 +337,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final barInset = navHeight + DimensionTokens.radioBarHeight;
 
     Widget aboveBar(Widget child) {
+      // The player and tab bar sit in this padding. Once the keyboard is up
+      // they are covered, and leaving the padding in paints a black band
+      // between the page and the keyboard.
+      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
       return Padding(
-        padding: EdgeInsets.only(bottom: barInset),
+        padding: EdgeInsets.only(bottom: keyboard > 0 ? 0 : barInset),
         child: child,
       );
     }
