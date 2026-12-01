@@ -159,6 +159,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _presenceTickInFlight = false;
   bool _trackSyncInFlight = false;
   bool _trackAdvanceInFlight = false;
+  bool _reclaimPending = false;
+
+  /// Radio item that has actually reached ready playback. A Discover clip
+  /// ending, or the source swap that replaces it, also reports `completed`
+  /// and must not start a station advance that leaves the sheet spinning.
+  String? _readyRadioItemId;
   DateTime _lastSyncSeekAt = DateTime(2000);
 
   /// Song we just advanced away from; ignore server "current" for ~12s so pollers
@@ -203,6 +209,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _mounted.add(this);
     RadioBackgroundSyncService.instance.playerScreenActive = true;
     RadioBackgroundSyncService.instance.onCarTune = _tuneFromCar;
+    RadioBackgroundSyncService.instance.onReclaimStation = reclaimActiveStation;
     WidgetsBinding.instance.addObserver(this);
     _rippleController = AnimationController(
       vsync: this,
@@ -242,9 +249,19 @@ class _PlayerScreenState extends State<PlayerScreen>
       }
       // Only advance the live queue when the shared player is still on radio.
       // Discography/sample (public profile, etc.) must not trigger radio skip.
+      final tag = _audioPlayer.sequenceState.currentSource?.tag;
+      final radioItemId =
+          tag is MediaItem && tag.extras?['source'] == 'radio' ? tag.id : null;
+      if (radioItemId != null &&
+          state.playing &&
+          state.processingState == ProcessingState.ready) {
+        _readyRadioItemId = radioItemId;
+      }
       if (state.processingState == ProcessingState.completed &&
           !handler.userPaused &&
-          _hasLiveRadioSource) {
+          radioItemId != null &&
+          radioItemId == _readyRadioItemId) {
+        _readyRadioItemId = null;
         _handleTrackEnded();
       }
     });
@@ -470,6 +487,24 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _stationContextLost(int switchId, String radioId) =>
       !mounted || switchId != _stationSwitchGeneration || radioId != _radioId;
 
+  /// Discover released the shared player. The open sheet has to load the
+  /// station's song itself — a background tune never updates this screen.
+  static Future<void> reclaimActiveStation() async {
+    final driver = _mounted.isNotEmpty ? _mounted.last : null;
+    if (driver == null || !driver.mounted) return;
+    await driver._reclaimAfterDiscover();
+  }
+
+  Future<void> _reclaimAfterDiscover() async {
+    if (!mounted || !_isSyncDriver) return;
+    if (_trackSyncInFlight || _trackAdvanceInFlight) {
+      _reclaimPending = true;
+      return;
+    }
+    _reclaimPending = false;
+    await _syncCurrentTrack(force: true);
+  }
+
   static Future<void> _tuneFromCar(String stationId) async {
     final driver = _mounted.isNotEmpty ? _mounted.last : null;
     if (driver == null || !driver.mounted) return;
@@ -651,12 +686,18 @@ class _PlayerScreenState extends State<PlayerScreen>
   }) async {
     final expectedSwitchId = switchId ?? _stationSwitchGeneration;
     final expectedRadioId = radioId ?? _radioId;
-    if (_stationContextLost(expectedSwitchId, expectedRadioId)) return;
+    if (_stationContextLost(expectedSwitchId, expectedRadioId)) {
+      _settleAbandonedLoad();
+      return;
+    }
     if (AudioPlayerService.handler.closedFromLiveCard) {
       if (mounted) setState(() => _isLoading = false);
       return;
     }
-    if (AudioPlayerService.handler.holdsExternalAudio) return;
+    if (AudioPlayerService.handler.holdsExternalAudio) {
+      _settleAbandonedLoad();
+      return;
+    }
 
     final audio = AudioPlayerService();
     Object? lastError;
@@ -665,8 +706,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     // already seconds old by the time it reaches us.
     final startAt = liveTargetSeconds(track);
     for (var attempt = 0; attempt < 3; attempt++) {
-      if (_stationContextLost(expectedSwitchId, expectedRadioId)) return;
-      if (AudioPlayerService.handler.holdsExternalAudio) return;
+      if (_stationContextLost(expectedSwitchId, expectedRadioId)) {
+        _settleAbandonedLoad();
+        return;
+      }
+      if (AudioPlayerService.handler.holdsExternalAudio) {
+        _settleAbandonedLoad();
+        return;
+      }
       try {
         applied = await audio.loadSource(
           AudioSource.uri(
@@ -722,8 +769,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     // Dropped inside the gate because a newer station took over — that station's
     // load owns the player now, so playing here would pull the listener back.
-    if (!applied) return;
-    if (_stationContextLost(expectedSwitchId, expectedRadioId)) return;
+    if (!applied || _stationContextLost(expectedSwitchId, expectedRadioId)) {
+      _settleAbandonedLoad();
+      return;
+    }
     // A stale rate from an interrupted catch-up must not carry into the new
     // song.
     if (_audioPlayer.speed != 1.0) await _audioPlayer.setSpeed(1.0);
@@ -759,7 +808,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       );
     }
-    if (_stationContextLost(expectedSwitchId, expectedRadioId)) return;
+    if (_stationContextLost(expectedSwitchId, expectedRadioId)) {
+      _settleAbandonedLoad();
+      return;
+    }
 
     final playId = track.playId;
     final alreadyVoted =
@@ -1310,7 +1362,36 @@ class _PlayerScreenState extends State<PlayerScreen>
       // Keep current playback state on transient sync failures.
     } finally {
       _trackSyncInFlight = false;
+      if (_reclaimPending && mounted && _isSyncDriver) {
+        _reclaimPending = false;
+        if (_nonRadioOwnsPlayer || !_hasLiveRadioSource) {
+          unawaited(_syncCurrentTrack(force: true));
+        }
+      }
     }
+  }
+
+  /// A load that lost the race must not leave the station on the spinner.
+  void _settleAbandonedLoad() {
+    if (!mounted || !_isLoading) return;
+    final live = _trackFromLiveRadio();
+    if (live != null) {
+      setState(() {
+        _currentTrack = live;
+        _isLoading = false;
+        _noContent = false;
+        _isPlaying =
+            _audioPlayer.playing && !AudioPlayerService.handler.userPaused;
+      });
+      return;
+    }
+    setState(() {
+      _isLoading = false;
+      if (_currentTrack == null) {
+        _noContent = true;
+        _noContentMessage = 'Could not start the radio. Tap retry.';
+      }
+    });
   }
 
   /// Reconcile local playback with the live timeline without glitching.
@@ -1627,6 +1708,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_mounted.isEmpty) {
       RadioBackgroundSyncService.instance.playerScreenActive = false;
       RadioBackgroundSyncService.instance.onCarTune = null;
+      RadioBackgroundSyncService.instance.onReclaimStation = null;
       RadioBackgroundSyncService.instance.stationSwitchInFlight = false;
       _StationTuner.switchInFlight = false;
     } else {

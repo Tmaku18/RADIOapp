@@ -55,7 +55,16 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   /// derives the station from the *currently loaded* media item, which still
   /// names the old station until the new source lands — so any work started in
   /// that window would fetch and play the station being left behind.
+  ///
+  /// The tune that set this flag must still be allowed to load. [_tuneGeneration]
+  /// tells that load apart from the polls that have to stand down.
   bool stationSwitchInFlight = false;
+
+  int _tuneGeneration = 0;
+
+  /// The open radio screen reloads the station into its own UI. Background
+  /// tune alone would change the audio and leave the sheet on the old song.
+  Future<void> Function()? onReclaimStation;
 
   String? get _radioId {
     final tag = _player.sequenceState.currentSource?.tag;
@@ -156,6 +165,10 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
       if (stored != null && stored.isNotEmpty) stationId = stored;
     } catch (_) {}
     if (_hasRadioSource || handler.holdsExternalAudio) return;
+    if (playerScreenActive && onReclaimStation != null) {
+      await onReclaimStation!();
+      if (_hasRadioSource || handler.holdsExternalAudio) return;
+    }
     await tuneStation(stationId);
     if (!_hasRadioSource) return;
     if (handler.radioMutedByUser) {
@@ -178,6 +191,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
       await AudioPlayerService.handler.setUserPaused(false, fromUser: true);
     }
     _bootstrapAttempted = true;
+    final generation = ++_tuneGeneration;
     stationSwitchInFlight = true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -193,7 +207,13 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
       if (res.noContent || track == null || track.audioUrl.trim().isEmpty) {
         return;
       }
-      await _loadTrack(track, res, reportPlay: true, radioId: stationId);
+      await _loadTrack(
+        track,
+        res,
+        reportPlay: true,
+        radioId: stationId,
+        tuneGeneration: generation,
+      );
       if (track.transportPaused && _player.playing) {
         await _player.pause();
       }
@@ -201,7 +221,9 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     } catch (_) {
       // A failed retune leaves the previous song playing.
     } finally {
-      stationSwitchInFlight = false;
+      if (generation == _tuneGeneration) {
+        stationSwitchInFlight = false;
+      }
     }
   }
 
@@ -658,8 +680,12 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
   /// True once this load no longer matches the station that is actually loaded
   /// (the listener retuned while the fetch or an earlier queued load was in
   /// flight). Applying it anyway would drag them back to the old station.
-  bool Function() _staleStationCheck(String expectedRadioId) {
+  bool Function() _staleStationCheck(
+    String expectedRadioId, {
+    int? tuneGeneration,
+  }) {
     return () {
+      if (tuneGeneration != null) return tuneGeneration != _tuneGeneration;
       if (stationSwitchInFlight) return true;
       final live = _radioId;
       return live != null && live != expectedRadioId;
@@ -671,6 +697,7 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
     TrackFetchResult result, {
     required bool reportPlay,
     String? radioId,
+    int? tuneGeneration,
   }) async {
     if (AudioPlayerService.handler.closedFromLiveCard) return;
     if (AudioPlayerService.handler.holdsExternalAudio) return;
@@ -705,7 +732,10 @@ class RadioBackgroundSyncService with WidgetsBindingObserver {
           ),
         ),
         initialPosition: startAt > 0 ? Duration(seconds: startAt) : null,
-        isStale: _staleStationCheck(effectiveRadioId),
+        isStale: _staleStationCheck(
+          effectiveRadioId,
+          tuneGeneration: tuneGeneration,
+        ),
       );
     } catch (_) {
       return;
