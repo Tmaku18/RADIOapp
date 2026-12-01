@@ -43,6 +43,21 @@ void main() {
       );
     });
 
+    test('refer a friend texts the same link as the flier QR code', () {
+      expect(
+        InviteService.flierUrl,
+        'https://www.networxradio.com/?beta=1',
+      );
+      expect(InviteService.flierMessage, contains(InviteService.flierUrl));
+      final uri = InviteService.buildSmsUri(
+        isIOS: true,
+        message: InviteService.flierMessage,
+      );
+      final encoded = uri.toString().replaceFirst('sms:&body=', '');
+      expect(Uri.decodeComponent(encoded), InviteService.flierMessage);
+      expect(uri.toString(), isNot(contains('+')));
+    });
+
     test('sms body decodes back to the invite message', () {
       final uri = InviteService.buildSmsUri(isIOS: false);
       final encoded = uri.toString().replaceFirst('sms:?body=', '');

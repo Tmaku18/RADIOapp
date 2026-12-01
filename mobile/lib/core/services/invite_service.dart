@@ -22,6 +22,10 @@ class InviteService {
   static const String _defaultPlayStoreUrl =
       'https://play.google.com/store/apps/details?id=com.tmaktechnologies.networxradio';
 
+  /// Same destination as the QR code printed on fliers. Opens the site with
+  /// the beta download window already showing.
+  static const String flierUrl = 'https://www.networxradio.com/?beta=1';
+
   /// Where a friend on this device's platform should go to install the app.
   static String get inviteLink {
     if (Platform.isIOS || Platform.isMacOS) {
@@ -41,6 +45,14 @@ class InviteService {
     return ShareBrief.message(
       lead: "I've been listening to NETWORX Radio.",
       url: inviteLink,
+    );
+  }
+
+  /// The text a listener sends when they refer a friend from Home.
+  static String get flierMessage {
+    return ShareBrief.message(
+      lead: 'Come listen with me on NETWORX Radio.',
+      url: flierUrl,
     );
   }
 
@@ -64,10 +76,16 @@ class InviteService {
   /// Built by hand rather than with [Uri.queryParameters], which encodes spaces
   /// as `+` — messaging apps show those literally instead of as spaces. iOS and
   /// Android also disagree on the separator when there is no phone number.
-  static Uri buildSmsUri({required bool isIOS, String? phone}) {
+  static Uri buildSmsUri({
+    required bool isIOS,
+    String? phone,
+    String? message,
+  }) {
     final separator = isIOS ? '&' : '?';
     final number = (phone ?? '').replaceAll(RegExp(r'\s'), '');
-    return Uri.parse('sms:$number${separator}body=${_encode(inviteMessage)}');
+    return Uri.parse(
+      'sms:$number${separator}body=${_encode(message ?? inviteMessage)}',
+    );
   }
 
   /// The `mailto:` URI for an invite with no recipient.
@@ -80,6 +98,14 @@ class InviteService {
   /// Opens the SMS composer prefilled with the invite.
   static Future<bool> shareViaText({String? phone}) =>
       _launch(buildSmsUri(isIOS: Platform.isIOS, phone: phone));
+
+  /// Opens Messages with the flier link ready to send.
+  static Future<bool> shareFlierViaText() => _launch(
+        buildSmsUri(
+          isIOS: Platform.isIOS,
+          message: flierMessage,
+        ),
+      );
 
   /// Opens the mail composer prefilled with the invite.
   static Future<bool> shareViaEmail() => _launch(buildEmailUri());

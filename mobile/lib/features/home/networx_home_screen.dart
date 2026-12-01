@@ -10,6 +10,7 @@ import '../../core/auth/role_helpers.dart';
 import '../../core/models/user.dart' as app_user;
 import '../../core/navigation/app_routes.dart';
 import '../../core/services/analytics_service.dart';
+import '../../core/services/invite_service.dart';
 import '../../core/theme/dimension_tokens.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../../widgets/notifications_bell_button.dart';
@@ -573,6 +574,33 @@ class _NetworxHomeScreenState extends State<NetworxHomeScreen> {
                         Navigator.pushNamed(context, AppRoutes.upload),
                     tooltip: 'Upload',
                     icon: const Icon(Icons.cloud_upload_outlined),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final sent = await InviteService.shareFlierViaText();
+                      if (!sent && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'No messaging app available on this device',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Refer a friend',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 4),
                 ],
