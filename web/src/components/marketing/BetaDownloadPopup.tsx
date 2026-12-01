@@ -79,10 +79,10 @@ export function BetaDownloadPopup() {
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="absolute right-4 top-4 text-sm text-white/60 hover:text-white"
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full text-2xl leading-none text-white hover:bg-white/10"
           aria-label="Close download popup"
         >
-          Close
+          ×
         </button>
         <p className="font-dim-mono text-[10px] tracking-[0.3em] text-cyan-300 uppercase">
           NETWORX Radio
@@ -119,46 +119,48 @@ export function BetaDownloadPopup() {
         </div>
 
         <div className="mt-5 border-t border-white/10 pt-4">
-          <label className="flex items-start gap-3 text-sm text-white/80">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={wantsNews}
-              onChange={(event) => {
-                setWantsNews(event.target.checked);
-                setError('');
-              }}
-            />
-            <span>Sign up for news. Optional. We will keep this email for later.</span>
-          </label>
-
-          {wantsNews && !saved && (
-            <form onSubmit={onSubmit} className="mt-3 grid gap-2">
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Email"
-                className="w-full rounded-lg border border-white/20 bg-black px-3 py-2 text-sm text-white outline-none focus:border-cyan-300"
-              />
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black disabled:opacity-60"
-              >
-                {saving ? 'Saving…' : 'Save my email'}
-              </button>
-            </form>
-          )}
-
-          {saved && (
-            <p className="mt-3 text-sm text-cyan-200">
-              You are on the list. We will use this email when we send news.
+          {saved ? (
+            <p className="text-sm font-medium text-cyan-200">
+              Thank you. You are signed up for news.
             </p>
+          ) : (
+            <>
+              <label className="flex items-start gap-3 text-sm text-white/80">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 accent-cyan-400"
+                  checked={wantsNews}
+                  onChange={(event) => {
+                    setWantsNews(event.target.checked);
+                    setError('');
+                  }}
+                />
+                <span>Sign up for news. Optional. We will keep this email for later.</span>
+              </label>
+
+              {wantsNews && (
+                <form onSubmit={onSubmit} className="mt-3 grid gap-2">
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="Email"
+                    className="w-full rounded-lg border border-white/20 bg-black px-3 py-2 text-sm text-white outline-none focus:border-cyan-300"
+                  />
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center justify-center rounded-full bg-cyan-400 px-4 py-3 text-sm font-semibold text-black hover:bg-white disabled:opacity-60"
+                  >
+                    {saving ? 'Saving…' : 'Sign up'}
+                  </button>
+                </form>
+              )}
+              {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
+            </>
           )}
-          {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
         </div>
       </div>
     </div>
