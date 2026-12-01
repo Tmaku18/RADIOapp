@@ -2,6 +2,7 @@ class ConversationSummary {
   final String otherUserId;
   final String? otherDisplayName;
   final String? otherAvatarUrl;
+  final String? otherRole;
   final DateTime lastMessageAt;
   final String? lastMessagePreview;
   final bool lastMessageFromMe;
@@ -15,6 +16,7 @@ class ConversationSummary {
     required this.otherUserId,
     required this.otherDisplayName,
     required this.otherAvatarUrl,
+    this.otherRole,
     required this.lastMessageAt,
     required this.lastMessagePreview,
     required this.lastMessageFromMe,
@@ -27,6 +29,7 @@ class ConversationSummary {
       otherUserId: (json['otherUserId'] ?? json['other_user_id'] ?? '').toString(),
       otherDisplayName: (json['otherDisplayName'] ?? json['other_display_name'])?.toString(),
       otherAvatarUrl: (json['otherAvatarUrl'] ?? json['other_avatar_url'])?.toString(),
+      otherRole: (json['otherRole'] ?? json['other_role'])?.toString(),
       lastMessageAt: DateTime.tryParse((json['lastMessageAt'] ?? json['last_message_at'] ?? '').toString()) ??
           DateTime.now(),
       lastMessagePreview: (json['lastMessagePreview'] ?? json['last_message_preview'])?.toString(),

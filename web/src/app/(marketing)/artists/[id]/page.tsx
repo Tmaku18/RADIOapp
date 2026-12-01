@@ -1,4 +1,4 @@
-import { ArtistPageView } from '@/components/artist/ArtistPageView';
+import { ProNetworxProfileView } from '@/components/profile/ProNetworxProfileView';
 
 export default async function PublicArtistPage({
   params,
@@ -6,6 +6,6 @@ export default async function PublicArtistPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <ArtistPageView artistId={id} mode="public" />;
+  return <ProNetworxProfileView userId={id} />;
 }
 

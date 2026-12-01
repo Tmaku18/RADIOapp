@@ -12,6 +12,7 @@ import '../../widgets/dimension/artist_glass_card.dart';
 import '../../widgets/shared/media_widgets.dart';
 import '../../widgets/states/app_states.dart';
 import '../../core/models/discover_audio_models.dart';
+import '../messages/find_people_sheet.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -161,7 +162,16 @@ class _SearchScreenState extends State<SearchScreen> {
     final empty = _query.text.trim().length < 2;
     final artists = _visibleArtists;
     return Scaffold(
-      appBar: AppBar(title: const Text('Search')),
+      appBar: AppBar(
+        title: const Text('Search'),
+        actions: [
+          IconButton(
+            tooltip: 'Find people',
+            onPressed: () => FindPeopleSheet.show(context),
+            icon: const Icon(Icons.person_search),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

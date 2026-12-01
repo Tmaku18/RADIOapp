@@ -172,6 +172,30 @@ export class UsersController {
     return this.usersService.listBlockedUsers(user.uid);
   }
 
+  /** Whether this account can be found from a friend's address book. */
+  @Get('me/contact-discovery')
+  async getContactDiscovery(@CurrentUser() user: FirebaseUser) {
+    return this.usersService.getContactDiscovery(user.uid);
+  }
+
+  @Put('me/contact-discovery')
+  async setContactDiscovery(
+    @CurrentUser() user: FirebaseUser,
+    @Body() body: { enabled?: boolean },
+  ) {
+    return this.usersService.setContactDiscovery(user.uid, body?.enabled === true);
+  }
+
+  /** Match an uploaded address book against opted-in phone hashes. Nothing is stored. */
+  @Post('contacts/match')
+  async matchContacts(
+    @CurrentUser() user: FirebaseUser,
+    @Body() body: { phones?: string[] },
+  ) {
+    const phones = Array.isArray(body?.phones) ? body.phones : [];
+    return this.usersService.matchContacts(user.uid, phones);
+  }
+
   /**
    * Upload and set profile picture. Accepts JPEG, PNG, WebP up to 15MB.
    */

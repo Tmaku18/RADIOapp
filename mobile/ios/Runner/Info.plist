@@ -71,7 +71,9 @@
 		<key>NSCameraUsageDescription</key>
 		<string>NETWORX uses your camera so you can go live and record Discover videos.</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>NETWORX uses your microphone so you can go live and record Discover videos.</string>
+		<string>NETWORX uses your microphone so you can go live, record stories, and send voice notes.</string>
+		<key>NSContactsUsageDescription</key>
+		<string>NETWORX uses your contacts so you can find friends who are already here and invite the rest. Your address book is not saved.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>NETWORX needs access to your photos so you can upload artwork and share media.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>

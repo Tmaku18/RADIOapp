@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/models/pro_networx_models.dart';
 import '../../core/models/user.dart' as app_user;
+import '../../core/navigation/app_routes.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/pro_networx_service.dart';
 import '../../core/services/users_service.dart';
@@ -512,6 +513,17 @@ class _ProNetworxMeProfileScreenState extends State<ProNetworxMeProfileScreen> {
               padding: EdgeInsets.all(12),
               child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
             ),
+          IconButton(
+            tooltip: 'View my profile',
+            onPressed: _me == null
+                ? null
+                : () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.artistProfile,
+                      arguments: _me!.id,
+                    ),
+            icon: const Icon(Icons.visibility_outlined),
+          ),
           IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
         ],
       ),

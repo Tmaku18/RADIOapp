@@ -64,9 +64,10 @@ class InviteService {
   /// Built by hand rather than with [Uri.queryParameters], which encodes spaces
   /// as `+` — messaging apps show those literally instead of as spaces. iOS and
   /// Android also disagree on the separator when there is no phone number.
-  static Uri buildSmsUri({required bool isIOS}) {
+  static Uri buildSmsUri({required bool isIOS, String? phone}) {
     final separator = isIOS ? '&' : '?';
-    return Uri.parse('sms:${separator}body=${_encode(inviteMessage)}');
+    final number = (phone ?? '').replaceAll(RegExp(r'\s'), '');
+    return Uri.parse('sms:$number${separator}body=${_encode(inviteMessage)}');
   }
 
   /// The `mailto:` URI for an invite with no recipient.
@@ -77,8 +78,8 @@ class InviteService {
   }
 
   /// Opens the SMS composer prefilled with the invite.
-  static Future<bool> shareViaText() =>
-      _launch(buildSmsUri(isIOS: Platform.isIOS));
+  static Future<bool> shareViaText({String? phone}) =>
+      _launch(buildSmsUri(isIOS: Platform.isIOS, phone: phone));
 
   /// Opens the mail composer prefilled with the invite.
   static Future<bool> shareViaEmail() => _launch(buildEmailUri());

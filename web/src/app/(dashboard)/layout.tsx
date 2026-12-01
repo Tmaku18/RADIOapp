@@ -448,19 +448,19 @@ export default function DashboardLayout({
                     />
                     {profile?.id && (
                       <DimensionNavSubLink
-                        href={
-                          profile.role === 'service_provider'
-                            ? `/pro-networx/u/${profile.id}`
-                            : `/artist/${profile.id}`
-                        }
-                        label="View public profile"
+                        href={`/artist/${profile.id}`}
+                        label="My profile"
                         isActive={
-                          profile.role === 'service_provider'
-                            ? pathname.startsWith(`/pro-networx/u/${profile.id}`)
-                            : pathname.startsWith(`/artist/${profile.id}`)
+                          pathname.startsWith(`/artist/${profile.id}`) ||
+                          pathname.startsWith(`/pro-networx/u/${profile.id}`)
                         }
                       />
                     )}
+                    <DimensionNavSubLink
+                      href="/find"
+                      label="Find people"
+                      isActive={pathname.startsWith('/find')}
+                    />
                   </>
                 )}
               </DimensionNavCollapsible>

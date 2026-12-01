@@ -129,6 +129,10 @@ class MessagesService {
     );
   }
 
+  Future<void> uploadSigned(String signedUrl, File file, String contentType) {
+    return _api.putFileToSignedUrl(signedUrl, file, contentType: contentType);
+  }
+
   Future<Map<String, dynamic>> getMessageUploadUrl({
     required String contentType,
     required String fileName,

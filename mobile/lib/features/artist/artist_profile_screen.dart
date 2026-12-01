@@ -60,7 +60,15 @@ class ArtistProfileScreen extends StatefulWidget {
     super.key,
     required this.artistId,
     this.focusSongId,
+    this.embedded = false,
+    this.previewAsVisitor = false,
   });
+
+  /// Hides this screen's app bar when it sits inside the combined profile.
+  final bool embedded;
+
+  /// Loads the public discography and hides owner-only controls.
+  final bool previewAsVisitor;
 
   @override
   State<ArtistProfileScreen> createState() => _ArtistProfileScreenState();
@@ -295,7 +303,8 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
       unawaited(_loadCover());
 
       final me = await meFuture;
-      final isOwner = me != null && me.id == widget.artistId;
+      final isOwner =
+          me != null && me.id == widget.artistId && !widget.previewAsVisitor;
       late final List<Song> tracks;
       late final List<_AlbumGroup> albumGroups;
       if (isOwner) {
@@ -1205,7 +1214,9 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.embedded
+          ? null
+          : AppBar(
         title: Text(displayName),
         actions: [
           if (!_isOwnerProfile)

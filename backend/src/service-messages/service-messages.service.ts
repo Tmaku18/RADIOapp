@@ -34,6 +34,7 @@ export interface ConversationSummary {
   otherUserId: string;
   otherDisplayName: string | null;
   otherAvatarUrl: string | null;
+  otherRole: string | null;
   lastMessageAt: string;
   lastMessagePreview: string | null;
   lastMessageFromMe: boolean;
@@ -419,7 +420,7 @@ export class ServiceMessagesService {
 
     const { data: users } = await supabase
       .from('users')
-      .select('id, display_name, avatar_url')
+      .select('id, display_name, avatar_url, role')
       .in('id', [...otherIds]);
 
     const userMap = new Map((users || []).map((u: any) => [u.id, u]));
@@ -490,6 +491,7 @@ export class ServiceMessagesService {
         otherUserId: otherId,
         otherDisplayName: u?.display_name ?? null,
         otherAvatarUrl: u?.avatar_url ?? null,
+        otherRole: u?.role ?? null,
         lastMessageAt: last.created_at,
         lastMessagePreview: preview,
         lastMessageFromMe: last.fromMe,
@@ -661,6 +663,15 @@ export class ServiceMessagesService {
 
     // DM pictures upload directly to storage via signed URLs, so screen them
     // for privacy-policy violations before the message is persisted.
+    if (
+      (messageType === 'video' || messageType === 'voice') &&
+      (input.mediaDurationMs ?? 0) > 60_000
+    ) {
+      throw new BadRequestException(
+        'Voice notes and videos in messages have to be a minute or less.',
+      );
+    }
+
     if (messageType === 'image' && input.mediaUrl) {
       await this.imageModeration.assertImageUrlAllowed(
         input.mediaUrl,

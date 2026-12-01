@@ -19,6 +19,7 @@ import '../../core/auth/role_helpers.dart';
 import '../../core/models/user.dart' as app_user;
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../account/delete_account_flow.dart';
+import '../messages/find_people_sheet.dart';
 
 /// Settings screen with Instagram/Twitch-style sectioned list:
 /// Account, Preferences, Notifications, Security & Privacy, Payments,
@@ -720,6 +721,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Listening',
                     subtitle: 'Sleep timer, history, offline favorites, share',
                     onTap: () => Navigator.pushNamed(context, AppRoutes.listening),
+                  ),
+                  _navTile(
+                    context,
+                    icon: Icons.person_search_outlined,
+                    title: 'Find friends',
+                    subtitle: 'Search people or import contacts',
+                    onTap: () => FindPeopleSheet.show(context),
                   ),
                   _navTile(
                     context,

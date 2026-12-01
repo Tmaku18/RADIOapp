@@ -5,18 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/auth/auth_service.dart';
-import '../../core/auth/require_account.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/models/messages_models.dart';
 import '../../core/models/user.dart' as app_user;
-import '../../core/services/api_service.dart';
 import '../../core/services/messages_service.dart';
 import '../../core/constants/pro_networx_pricing.dart';
 import '../../core/services/pro_networx_service.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../pro_networx/widgets/pro_network_paywall_sheet.dart';
+import 'dm_composer.dart';
 import 'dm_video_bubble.dart';
+import 'dm_voice_bubble.dart';
+import 'find_people_sheet.dart';
 import '../../widgets/safety/report_block_sheet.dart';
 import '../../widgets/states/app_states.dart';
 
@@ -113,11 +114,15 @@ class _MessagesScreenState extends State<MessagesScreen> {
   ) {
     return Card(
       child: ListTile(
-        leading: c.otherAvatarUrl != null
-            ? CircleAvatar(
-                backgroundImage: CachedNetworkImageProvider(c.otherAvatarUrl!),
-              )
-            : const CircleAvatar(child: Text('👤')),
+        leading: IconButton(
+          tooltip: 'View profile',
+          onPressed: () => openPersonProfile(context, c.otherUserId),
+          icon: c.otherAvatarUrl != null
+              ? CircleAvatar(
+                  backgroundImage: CachedNetworkImageProvider(c.otherAvatarUrl!),
+                )
+              : const CircleAvatar(child: Text('👤')),
+        ),
         title: Text(c.otherDisplayName ?? 'Unknown'),
         subtitle: Text(
           (c.lastMessageFromMe ? 'You: ' : '') +
@@ -180,6 +185,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final visible = _tab == 1 ? _requests : _chats;
     return DimensionScreenShell(
       title: 'DMs',
+      actions: [
+        IconButton(
+          tooltip: 'New message',
+          onPressed: () => FindPeopleSheet.show(
+            context,
+            intent: FindPeopleIntent.message,
+          ),
+          icon: const Icon(Icons.edit_outlined),
+        ),
+      ],
       showNeonLine: true,
       backdrop: const ChatBackdrop(),
       loading: _loading,
@@ -260,7 +275,6 @@ class _ThreadScreenState extends State<ThreadScreen>
 
   final MessagesService _service = MessagesService();
   final ProNetworxService _proNetworx = ProNetworxService();
-  final TextEditingController _draft = TextEditingController();
   final ScrollController _scroll = ScrollController();
   late final AnimationController _stampAnim;
 
@@ -271,7 +285,6 @@ class _ThreadScreenState extends State<ThreadScreen>
   Animation<double>? _stampCurve;
 
   bool _loading = true;
-  bool _sending = false;
   bool _paywallShown = false;
   bool? _hasAccess;
   bool _canMessage = true;
@@ -378,7 +391,6 @@ class _ThreadScreenState extends State<ThreadScreen>
     }
     _stampCurve?.removeListener(_onStampTick);
     _stampAnim.dispose();
-    _draft.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -433,61 +445,6 @@ class _ThreadScreenState extends State<ThreadScreen>
       }
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _send() async {
-    final body = _draft.text.trim();
-    if (body.isEmpty || _sending) return;
-    if (!await requireAccount(context)) return;
-    if (!_canMessage) {
-      await _openSubscribe();
-      return;
-    }
-    setState(() {
-      _sending = true;
-      _paywallShown = false;
-    });
-    try {
-      if (_myUserId.isEmpty) {
-        await _ensureMyUserId();
-      }
-      final sent = await _service.sendMessage(widget.otherUserId, body);
-      if (!mounted) return;
-      final row = sent ??
-          MessageRow(
-            id: 'temp-${DateTime.now().millisecondsSinceEpoch}',
-            senderId: _myUserId,
-            recipientId: widget.otherUserId,
-            body: body,
-            createdAt: DateTime.now(),
-          );
-      setState(() {
-        _draft.text = '';
-        // Replying accepts the message request server-side.
-        _pendingRequest = false;
-        if (!_messages.any((m) => m.id == row.id)) {
-          _messages = [..._messages, row];
-        }
-      });
-      await Future.delayed(const Duration(milliseconds: 50));
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
-    } on ApiException catch (e) {
-      if (e.statusCode == 403) {
-        if (!mounted) return;
-        setState(() => _paywallShown = true);
-        _loadAccess();
-      } else {
-        rethrow;
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -740,14 +697,7 @@ class _ThreadScreenState extends State<ThreadScreen>
         } else if (m.messageType == 'video') {
           children.add(DmVideoBubble(url: m.mediaUrl!, color: fg));
         } else {
-          children.add(Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.mic, size: 18, color: fg),
-              const SizedBox(width: 6),
-              Text('Voice message', style: TextStyle(color: fg)),
-            ],
-          ));
+          children.add(DmVoiceBubble(url: m.mediaUrl!, color: fg));
         }
       }
       if (m.body.isNotEmpty) {
@@ -920,6 +870,11 @@ class _ThreadScreenState extends State<ThreadScreen>
       backdrop: const ChatBackdrop(),
       actions: [
         IconButton(
+          tooltip: 'View profile',
+          onPressed: () => openPersonProfile(context, widget.otherUserId),
+          icon: const Icon(Icons.person_outline),
+        ),
+        IconButton(
           tooltip: 'Report or block',
           onPressed: () => ReportBlockSheet.show(
             context,
@@ -1073,36 +1028,11 @@ class _ThreadScreenState extends State<ThreadScreen>
                     ),
                   ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _draft,
-                    minLines: 1,
-                    maxLines: 4,
-                    decoration: const InputDecoration(
-                      labelText: 'Message',
-                      hintText: 'Tap in…',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _sending
-                      ? null
-                      : (!_canMessage ? _openSubscribe : _send),
-                  child: _sending
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send),
-                ),
-              ],
-            ),
+          DmComposer(
+            otherUserId: widget.otherUserId,
+            enabled: _canMessage,
+            onSent: _load,
+            onPaywall: _openSubscribe,
           ),
         ],
       ),

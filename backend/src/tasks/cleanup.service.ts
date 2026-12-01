@@ -557,6 +557,25 @@ export class CleanupService {
     return found;
   }
 
+  /** Drop stories whose 24-hour window has ended. */
+  @Cron('30 4 * * *')
+  async pruneExpiredStories() {
+    const lock = await this.claimCleanupLock('expired-stories');
+    if (!lock) return;
+    try {
+      const supabase = getSupabaseClient();
+      const now = new Date().toISOString();
+      for (const table of ['profile_stories', 'song_stories']) {
+        const { error } = await supabase.from(table).delete().lt('expires_at', now);
+        if (error && !/does not exist|schema cache/i.test(error.message)) {
+          this.logger.warn(`Could not prune ${table}: ${error.message}`);
+        }
+      }
+    } finally {
+      await this.releaseCleanupLock('expired-stories', lock);
+    }
+  }
+
   private async storageObjectExists(path: string): Promise<boolean> {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase

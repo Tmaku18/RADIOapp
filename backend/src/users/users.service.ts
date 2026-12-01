@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -2684,6 +2685,144 @@ export class UsersService {
       };
     });
     return { items };
+  }
+
+  private contactPepper(): string {
+    return process.env.CONTACT_MATCH_PEPPER || 'networx-contact-match-v1';
+  }
+
+  private hashPhone(e164: string): string {
+    return createHash('sha256')
+      .update(`${this.contactPepper()}:${e164}`)
+      .digest('hex');
+  }
+
+  private normalizePhone(raw: string): string | null {
+    const compact = raw.trim().replace(/[^\d+]/g, '');
+    let next = compact;
+    if (!next.startsWith('+')) {
+      const digits = next.replace(/\D/g, '');
+      if (digits.length === 10) next = `+1${digits}`;
+      else if (digits.length === 11 && digits.startsWith('1')) next = `+${digits}`;
+      else if (digits.length >= 8 && digits.length <= 15) next = `+${digits}`;
+      else return null;
+    }
+    return /^\+[1-9]\d{7,14}$/.test(next) ? next : null;
+  }
+
+  async getContactDiscovery(firebaseUid: string): Promise<{
+    enabled: boolean;
+    phoneVerified: boolean;
+  }> {
+    const supabase = getSupabaseClient();
+    const { data: row } = await supabase
+      .from('users')
+      .select('id, phone_e164')
+      .eq('firebase_uid', firebaseUid)
+      .maybeSingle();
+    if (!row) return { enabled: false, phoneVerified: false };
+    const phoneVerified = !!this.normalizePhone(String(row.phone_e164 ?? ''));
+    const { data: dir, error } = await supabase
+      .from('user_contact_directory')
+      .select('user_id')
+      .eq('user_id', row.id)
+      .maybeSingle();
+    if (error && this.isMissingTableError(error, 'user_contact_directory')) {
+      return { enabled: false, phoneVerified };
+    }
+    return { enabled: !!dir, phoneVerified };
+  }
+
+  async setContactDiscovery(
+    firebaseUid: string,
+    enabled: boolean,
+  ): Promise<{ enabled: boolean }> {
+    const supabase = getSupabaseClient();
+    const { data: row, error } = await supabase
+      .from('users')
+      .select('id, phone_e164')
+      .eq('firebase_uid', firebaseUid)
+      .maybeSingle();
+    if (error || !row) throw new NotFoundException('User not found');
+    if (!enabled) {
+      await supabase.from('user_contact_directory').delete().eq('user_id', row.id);
+      return { enabled: false };
+    }
+    const phone = this.normalizePhone(String(row.phone_e164 ?? ''));
+    if (!phone) {
+      throw new BadRequestException(
+        'Verify your phone number before friends can find you from contacts.',
+      );
+    }
+    const { error: upsertError } = await supabase
+      .from('user_contact_directory')
+      .upsert(
+        { user_id: row.id, phone_hash: this.hashPhone(phone) },
+        { onConflict: 'user_id' },
+      );
+    if (upsertError) {
+      throw new BadRequestException(upsertError.message);
+    }
+    return { enabled: true };
+  }
+
+  async matchContacts(
+    firebaseUid: string,
+    phones: string[],
+  ): Promise<{
+    matches: Array<{
+      id: string;
+      displayName: string | null;
+      username: string | null;
+      avatarUrl: string | null;
+      headline: string | null;
+      role: string | null;
+    }>;
+  }> {
+    const me = await this.getUserByFirebaseUid(firebaseUid);
+    const normalized = [
+      ...new Set(
+        (phones ?? [])
+          .map((phone) => this.normalizePhone(String(phone ?? '')))
+          .filter((phone): phone is string => !!phone),
+      ),
+    ].slice(0, 500);
+    if (!normalized.length) return { matches: [] };
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('user_contact_directory')
+      .select('user_id')
+      .in(
+        'phone_hash',
+        normalized.map((phone) => this.hashPhone(phone)),
+      );
+    if (error) {
+      if (this.isMissingTableError(error, 'user_contact_directory')) {
+        return { matches: [] };
+      }
+      throw new BadRequestException(error.message);
+    }
+    const hidden = await this.getHiddenAuthorIds(me.id);
+    const ids = [
+      ...new Set((data ?? []).map((row) => String(row.user_id))),
+    ].filter((id) => id !== me.id && !hidden.has(id));
+    if (!ids.length) return { matches: [] };
+    const { data: users, error: usersError } = await supabase
+      .from('users')
+      .select('id, display_name, username, avatar_url, headline, role')
+      .in('id', ids)
+      .eq('is_banned', false);
+    if (usersError) throw new BadRequestException(usersError.message);
+    return {
+      matches: (users ?? []).map((user) => ({
+        id: String(user.id),
+        displayName: (user.display_name as string | null) ?? null,
+        username: (user.username as string | null) ?? null,
+        avatarUrl: (user.avatar_url as string | null) ?? null,
+        headline: (user.headline as string | null) ?? null,
+        role: (user.role as string | null) ?? null,
+      })),
+    };
   }
 
   private isMissingTableError(error: unknown, tableName: string): boolean {

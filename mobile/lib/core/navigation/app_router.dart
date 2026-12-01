@@ -4,7 +4,7 @@ import '../../features/admin/admin_dashboard_screen.dart';
 import '../../features/admin/dj_booth_screen.dart';
 import '../../features/analytics/analytics_screen.dart';
 import '../../features/apply/apply_screen.dart';
-import '../../features/artist/artist_profile_screen.dart';
+import '../../features/profile/unified_profile_screen.dart';
 import '../../features/competition/competition_screen.dart';
 import '../../features/credits/credits_screen.dart';
 import '../../features/discovery/discovery_screen.dart';
@@ -25,7 +25,6 @@ import '../../features/pro_networx/pro_my_services_screen.dart';
 import '../../features/pro_networx/pro_networx_landing_screen.dart';
 import '../../features/pro_radio/pro_radio_hub_screen.dart';
 import '../../features/pro_networx/pro_networx_shell_screen.dart';
-import '../../features/pro_networx/pro_profile_screen.dart';
 import '../../features/pro_networx/pro_service_detail_screen.dart';
 import '../../features/pro_networx/saved_liked_posts_screen.dart';
 import '../../features/profile/profile_screen.dart';
@@ -135,7 +134,10 @@ class AppRouter {
       case AppRoutes.proProfile:
         final userId = args?.toString();
         if (userId == null || userId.isEmpty) return _unknown(settings);
-        return _route(ProNetworxProfileScreen(userId: userId), settings);
+        return _route(
+          UnifiedProfileScreen(userId: userId, initialTab: 1),
+          settings,
+        );
       case AppRoutes.proNetworxLanding:
         return _route(const ProNetworxLandingScreen(), settings);
       case AppRoutes.proNetworxShell:
@@ -235,8 +237,8 @@ class AppRouter {
         final profile = ArtistProfileArgs.tryParse(args);
         if (profile == null) return _unknown(settings);
         return _route(
-          ArtistProfileScreen(
-            artistId: profile.artistId,
+          UnifiedProfileScreen(
+            userId: profile.artistId,
             focusSongId: profile.songId,
           ),
           settings,

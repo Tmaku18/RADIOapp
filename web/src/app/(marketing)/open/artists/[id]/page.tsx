@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ArtistPageView } from '@/components/artist/ArtistPageView';
+import { ProNetworxProfileView } from '@/components/profile/ProNetworxProfileView';
 import { SHARE_BRIEF } from '@/lib/share-brief';
 
 const title = 'Artist on NETWORX Radio';
@@ -22,5 +22,5 @@ export default async function OpenArtistSharePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <ArtistPageView artistId={id} mode="public" />;
+  return <ProNetworxProfileView userId={id} />;
 }

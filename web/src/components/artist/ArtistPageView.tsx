@@ -927,6 +927,16 @@ export function ArtistPageView({
             <h2 className="font-semibold text-xl">
               {variant === 'catalog' ? 'On Networx Radio' : 'Discography'}
             </h2>
+            {variant === 'catalog' && profile?.id && profile.id !== data.artist.id && (
+              <Button
+                size="sm"
+                variant={favorited ? 'secondary' : 'outline'}
+                onClick={toggleFavorite}
+                disabled={favoriteLoading}
+              >
+                {favorited ? 'Favorited' : 'Favorite'}
+              </Button>
+            )}
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               Sort
               <select

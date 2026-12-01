@@ -10,6 +10,7 @@ class NearbyService {
     String? search,
     String? location,
     String role = 'service_provider',
+    bool includeListeners = false,
     String? sort,
     String? genre,
     int limit = 50,
@@ -30,6 +31,7 @@ class NearbyService {
         'sort=${Uri.encodeQueryComponent(sort.trim())}',
       if (genre != null && genre.trim().isNotEmpty)
         'genre=${Uri.encodeQueryComponent(genre.trim())}',
+      if (includeListeners) 'includeListeners=1',
     ].join('&');
     final res = await _api.get('discovery/people?$q');
     if (res is Map<String, dynamic>) return res;

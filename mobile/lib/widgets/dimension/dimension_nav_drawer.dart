@@ -5,6 +5,7 @@ import '../../core/models/user.dart' as app_user;
 import '../../core/navigation/app_routes.dart';
 import '../../core/theme/dimension_tokens.dart';
 import '../../features/invite/invite_friends_sheet.dart';
+import '../../features/messages/find_people_sheet.dart';
 
 /// Left-hand navigation drawer that mirrors the web app's Dimension sidebar
 /// (logo header, role-based pill nav items in the same order, collapsible
@@ -211,6 +212,18 @@ class _DimensionNavDrawerState extends State<DimensionNavDrawer> {
                         setState(() => _accountOpen = !_accountOpen),
                     children: [
                       _subRow('Profile', AppRoutes.profile),
+                      if ((widget.user?.id ?? '').isNotEmpty)
+                        _actionRow('My profile', () {
+                          final id = widget.user!.id;
+                          final navigator = Navigator.of(context);
+                          navigator.pop();
+                          navigator.pushNamed(AppRoutes.artistProfile, arguments: id);
+                        }),
+                      _actionRow('Find friends', () {
+                        final navigator = Navigator.of(context);
+                        navigator.pop();
+                        FindPeopleSheet.show(navigator.context);
+                      }),
                       _subRow('DMs', AppRoutes.messages),
                       _subRow('Notifications', AppRoutes.notifications),
                       _actionRow('Invite friends', _openInvite),

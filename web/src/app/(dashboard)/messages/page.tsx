@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
@@ -20,6 +21,7 @@ interface ConversationSummary {
   otherUserId: string;
   otherDisplayName: string | null;
   otherAvatarUrl: string | null;
+  otherRole?: string | null;
   lastMessageAt: string;
   lastMessagePreview: string | null;
   lastMessageFromMe: boolean;
@@ -99,6 +101,29 @@ function threadSignature(rows: MessageRow[]): string {
     .join('\n');
 }
 
+function dmProfileHref(userId: string, role?: string | null) {
+  return role === 'service_provider' ? `/pro-networx/u/${userId}` : `/artist/${userId}`;
+}
+
+function attachmentDurationMs(file: File): Promise<number | null> {
+  if (!file.type.startsWith('video/') && !file.type.startsWith('audio/')) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const el = document.createElement(file.type.startsWith('video/') ? 'video' : 'audio');
+    el.onloadedmetadata = () => {
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(el.duration) ? el.duration * 1000 : null);
+    };
+    el.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    el.src = url;
+  });
+}
+
 export default function MessagesPage() {
   const searchParams = useSearchParams();
   const withUserId =
@@ -110,7 +135,8 @@ export default function MessagesPage() {
   const [inboxTab, setInboxTab] = useState<'chats' | 'requests'>('chats');
   const [accepting, setAccepting] = useState(false);
   const [search, setSearch] = useState('');
-  const [selectedOther, setSelectedOther] = useState<{ userId: string; displayName: string | null; avatarUrl: string | null } | null>(
+  const router = useRouter();
+  const [selectedOther, setSelectedOther] = useState<{ userId: string; displayName: string | null; avatarUrl: string | null; role?: string | null } | null>(
     null,
   );
   const [messages, setMessages] = useState<MessageRow[]>([]);
@@ -120,6 +146,9 @@ export default function MessagesPage() {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [typingOther, setTypingOther] = useState(false);
   const [attachment, setAttachment] = useState<File | null>(null);
+  const [recording, setRecording] = useState(false);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -259,11 +288,12 @@ export default function MessagesPage() {
         userId: withUserId,
         displayName: conv?.otherDisplayName ?? null,
         avatarUrl: conv?.otherAvatarUrl ?? null,
+        role: conv?.otherRole ?? null,
       });
       if (!conv) {
         usersApi.getById(withUserId).then((r) => {
-          const d = r.data as { displayName?: string | null; avatarUrl?: string | null };
-          setSelectedOther((prev) => (prev?.userId === withUserId ? { ...prev, displayName: d?.displayName ?? null, avatarUrl: d?.avatarUrl ?? null } : prev));
+          const d = r.data as { displayName?: string | null; avatarUrl?: string | null; role?: string | null };
+          setSelectedOther((prev) => (prev?.userId === withUserId ? { ...prev, displayName: d?.displayName ?? null, avatarUrl: d?.avatarUrl ?? null, role: d?.role ?? null } : prev));
         }).catch(() => {});
       }
     }
@@ -311,7 +341,7 @@ export default function MessagesPage() {
     if (withUserId && conversations.length > 0) {
       const conv = conversations.find((c) => c.otherUserId === withUserId);
       if (conv && selectedOther?.userId === withUserId) {
-        setSelectedOther((prev) => (prev ? { ...prev, displayName: conv.otherDisplayName, avatarUrl: conv.otherAvatarUrl } : null));
+        setSelectedOther((prev) => (prev ? { ...prev, displayName: conv.otherDisplayName, avatarUrl: conv.otherAvatarUrl, role: conv.otherRole } : null));
       }
     }
   }, [withUserId, conversations]);
@@ -435,13 +465,20 @@ export default function MessagesPage() {
         mediaDurationMs?: number | null;
       } = { body };
       if (attachment) {
+        if (attachment.size > 25 * 1024 * 1024) {
+          throw new Error('Messages can include files up to 25 MB.');
+        }
+        const duration = await attachmentDurationMs(attachment);
+        if (duration != null && duration > 60_000) {
+          throw new Error('Voice notes and videos in messages have to be a minute or less.');
+        }
         const uploaded = await uploadAttachment(attachment);
         messagePayload = {
           ...messagePayload,
           messageType: uploaded.messageType,
           mediaUrl: uploaded.mediaUrl,
           mediaMime: attachment.type || null,
-          mediaDurationMs: null,
+          mediaDurationMs: duration ?? null,
         };
       } else {
         messagePayload.messageType = 'text';
@@ -477,6 +514,7 @@ export default function MessagesPage() {
       userId: c.otherUserId,
       displayName: c.otherDisplayName,
       avatarUrl: c.otherAvatarUrl,
+      role: c.otherRole,
     });
     setError(null);
     setEditingMessageId(null);
@@ -554,7 +592,12 @@ export default function MessagesPage() {
           <ChatWallpaper />
           <CardContent className="relative z-10 p-0">
             <div className="p-2 border-b">
-              <h2 className="font-semibold text-sm">DMs</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold text-sm">DMs</h2>
+                <Button type="button" size="sm" variant="outline" onClick={() => router.push('/find?intent=message')}>
+                  New
+                </Button>
+              </div>
               <div className="mt-2 flex gap-1">
                 <Button
                   type="button"
@@ -594,16 +637,19 @@ export default function MessagesPage() {
               <ul className="divide-y">
                 {visibleConversations.map((c) => (
                   <li key={c.otherUserId}>
-                    <button
-                      type="button"
-                      onClick={() => openConversation(c)}
-                      className={`w-full text-left p-3 flex items-center gap-3 hover:bg-muted/50 ${selectedOther?.userId === c.otherUserId ? 'bg-muted' : ''}`}
-                    >
+                    <div className={`w-full p-3 flex items-center gap-3 ${selectedOther?.userId === c.otherUserId ? 'bg-muted' : ''}`}>
+                      <Link href={dmProfileHref(c.otherUserId, c.otherRole)} className="shrink-0" aria-label="View profile">
                       {c.otherAvatarUrl ? (
                         <Image src={c.otherAvatarUrl} alt="" width={40} height={40} className="rounded-full object-cover shrink-0" />
                       ) : (
                         <div className="w-10 h-10 rounded-full bg-muted shrink-0 flex items-center justify-center text-lg">👤</div>
                       )}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => openConversation(c)}
+                        className="min-w-0 flex-1 text-left hover:opacity-80"
+                      >
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-sm truncate">{c.otherDisplayName || 'Unknown'}</p>
                         <p className="text-xs text-muted-foreground truncate">{c.lastMessageFromMe ? 'You: ' : ''}{c.lastMessagePreview || 'No messages'}</p>
@@ -613,7 +659,8 @@ export default function MessagesPage() {
                           {c.unreadCount}
                         </span>
                       )}
-                    </button>
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -631,7 +678,7 @@ export default function MessagesPage() {
             ) : (
               <>
                 <div className="p-3 border-b flex items-center gap-3">
-                  <Link href={`/artist/${selectedOther.userId}`} className="flex items-center gap-3 shrink-0">
+                  <Link href={dmProfileHref(selectedOther.userId, selectedOther.role)} className="flex items-center gap-3 shrink-0">
                     {selectedOther.avatarUrl ? (
                       <Image src={selectedOther.avatarUrl} alt="" width={36} height={36} className="rounded-full object-cover" />
                     ) : (
@@ -640,7 +687,7 @@ export default function MessagesPage() {
                     <span className="font-medium">{selectedOther.displayName || 'Unknown'}</span>
                   </Link>
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href={`/artist/${selectedOther.userId}`}>View profile</Link>
+                    <Link href={dmProfileHref(selectedOther.userId, selectedOther.role)}>View profile</Link>
                   </Button>
                   <div className="ml-auto text-xs text-muted-foreground">
                     {typingOther ? 'typing...' : selectedUnread > 0 ? `${selectedUnread} unread` : 'online'}
@@ -857,6 +904,39 @@ export default function MessagesPage() {
                     }}
                     className="flex-1"
                   />
+                  <Button
+                    type="button"
+                    variant={recording ? 'default' : 'outline'}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      if (recording || sending || canDm !== true) return;
+                      void (async () => {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        const rec = new MediaRecorder(stream);
+                        voiceChunksRef.current = [];
+                        rec.ondataavailable = (e) => {
+                          if (e.data.size) voiceChunksRef.current.push(e.data);
+                        };
+                        rec.onstop = () => {
+                          stream.getTracks().forEach((track) => track.stop());
+                          const blob = new Blob(voiceChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+                          setAttachment(new File([blob], 'voice.webm', { type: blob.type || 'audio/webm' }));
+                          setRecording(false);
+                        };
+                        voiceRecorderRef.current = rec;
+                        rec.start();
+                        setRecording(true);
+                      })().catch(() => setRecording(false));
+                    }}
+                    onPointerUp={() => {
+                      if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop();
+                    }}
+                    onPointerLeave={() => {
+                      if (voiceRecorderRef.current?.state === 'recording') voiceRecorderRef.current.stop();
+                    }}
+                  >
+                    {recording ? 'Recording…' : 'Hold to talk'}
+                  </Button>
                   <Button onClick={handleSend} disabled={(!draft.trim() && !attachment) || sending || canDm !== true}>
                     {sending ? 'Sending...' : 'Send'}
                   </Button>

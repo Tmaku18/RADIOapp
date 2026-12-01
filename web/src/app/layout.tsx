@@ -5,6 +5,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { Toaster } from '@/components/ui/sonner';
+import { KeyboardDismiss } from '@/components/keyboard-dismiss';
 import { PlaybackLayout } from '@/components/playback';
 import { getSiteUrl } from '@/lib/site-url';
 import { NETWORX_APP_ICON, NETWORX_OG_IMAGE } from '@/lib/brand-assets';
@@ -129,6 +130,7 @@ export default function RootLayout({
           <AuthProvider>
             <PlaybackLayout>{children}</PlaybackLayout>
           </AuthProvider>
+          <KeyboardDismiss />
           <Toaster />
           <SpeedInsights />
         </ThemeProvider>

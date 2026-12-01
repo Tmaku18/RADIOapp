@@ -27,6 +27,7 @@ import 'core/navigation/app_routes.dart';
 import 'core/theme/dimension_tokens.dart';
 import 'core/theme/networx_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'widgets/keyboard_dismiss.dart';
 import 'widgets/login_screen.dart';
 import 'widgets/home_screen.dart';
 import 'widgets/splash_loading_screen.dart';
@@ -275,7 +276,7 @@ class _MyAppState extends State<MyApp> {
               // DimensionTokens static getters follow the resolved Material
               // brightness (system/light/dark) so Dimension chrome matches web.
               DimensionTokens.bindBrightness(Theme.of(context).brightness);
-              return child ?? const SizedBox.shrink();
+              return KeyboardDismiss(child: child ?? const SizedBox.shrink());
             },
             initialRoute: AppRoutes.root,
             routes: {
