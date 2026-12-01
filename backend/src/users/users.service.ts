@@ -294,6 +294,7 @@ export class UsersService {
           `Failed to finish profile: ${updateError?.message ?? 'unknown error'}`,
         );
       }
+      this.announceSignup(updated);
       return transformUser(updated);
     }
 
@@ -394,7 +395,30 @@ export class UsersService {
       }
     }
 
+    this.announceSignup(data);
     return transformUser(data);
+  }
+
+  /** Admins hear about a finished account. A failed push must not block signup. */
+  private announceSignup(user: {
+    id?: string;
+    display_name?: string | null;
+    email?: string | null;
+    role?: string | null;
+  }) {
+    const userId = String(user?.id ?? '');
+    if (!userId) return;
+    void this.pushNotification
+      .notifyAdminsNewSignup({
+        userId,
+        displayName: user.display_name ?? null,
+        email: user.email ?? '',
+        role: user.role ?? 'listener',
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Signup notification failed: ${message}`);
+      });
   }
 
   async getUserByFirebaseUid(firebaseUid: string): Promise<UserResponse> {

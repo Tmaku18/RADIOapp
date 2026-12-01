@@ -11,6 +11,13 @@ class AdminService {
     return {};
   }
 
+  /// People in the app in the last minute and a half, and which screen they are on.
+  Future<Map<String, dynamic>> getOnline() async {
+    final res = await _api.get('admin/online');
+    if (res is Map<String, dynamic>) return res;
+    return {'online': 0, 'places': [], 'users': []};
+  }
+
   Future<Map<String, dynamic>> getLiveStatus() async {
     final res = await _api.get('admin/live/status');
     if (res is Map<String, dynamic>) return res;

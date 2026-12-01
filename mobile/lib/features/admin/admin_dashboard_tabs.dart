@@ -19,6 +19,8 @@ extension AdminDashboardTabs on _AdminDashboardScreenState {
           ],
         ),
         const SizedBox(height: 12),
+        _buildOnlineCard(),
+        const SizedBox(height: 12),
         Card(
           child: ListTile(
             leading: Icon(active ? Icons.sensors : Icons.sensors_off),
@@ -61,6 +63,78 @@ extension AdminDashboardTabs on _AdminDashboardScreenState {
       ],
     );
   }
+
+  Widget _buildOnlineCard() {
+    final count = (_online['online'] as num?)?.toInt() ?? 0;
+    final places = (_online['places'] as List?) ?? const [];
+    final users = (_online['users'] as List?) ?? const [];
+    final shown = users.take(12).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Online now',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              count == 1 ? '1 person in the app' : '$count people in the app',
+            ),
+            if (places.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final place in places)
+                    if (place is Map)
+                      Chip(
+                        label: Text(
+                          '${place['screen'] ?? 'In the app'} · ${place['count'] ?? 0}',
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                ],
+              ),
+            ],
+            if (shown.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final person in shown)
+                if (person is Map)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(
+                      (person['displayName'] ?? person['username'] ?? 'Someone')
+                          .toString(),
+                    ),
+                    subtitle: Text(
+                      '${person['screen'] ?? 'In the app'} · ${_platformLabel(person['platform'])}',
+                    ),
+                  ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _platformLabel(Object? platform) {
+    switch (platform?.toString()) {
+      case 'ios':
+        return 'iPhone';
+      case 'android':
+        return 'Android';
+      case 'web':
+        return 'Web';
+      default:
+        return 'App';
+    }
+  }
+
   Widget _buildSongsTab() {
     final filters = const [
       'pending',

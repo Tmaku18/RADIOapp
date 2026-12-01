@@ -1029,6 +1029,46 @@ export class PushNotificationService {
   }
 
   /**
+   * Tell every admin that someone finished creating an account.
+   */
+  async notifyAdminsNewSignup(dto: {
+    userId: string;
+    displayName: string | null;
+    email: string;
+    role: string;
+  }): Promise<{ notified: number }> {
+    const admins = (await this.loadAdminUsers()).filter(
+      (admin) => admin.id !== dto.userId,
+    );
+    if (admins.length === 0) return { notified: 0 };
+
+    const name = (dto.displayName || '').trim() || dto.email || 'Someone';
+    const title = 'New signup';
+    const body = `${name} just signed up as ${signupRolePhrase(dto.role)}.`;
+    let notified = 0;
+    await Promise.allSettled(
+      admins.map(async (admin) => {
+        await this.sendPushNotification({
+          userId: admin.id,
+          title,
+          body,
+          data: {
+            type: 'user_signup',
+            userId: dto.userId,
+            displayName: name,
+            role: dto.role,
+            action: 'open_admin',
+            route: '/admin',
+          },
+        });
+        notified += 1;
+      }),
+    );
+    this.logger.log(`Admin signup fanout for ${dto.userId}: ${notified}/${admins.length}`);
+    return { notified };
+  }
+
+  /**
    * Notify all admins that a song is awaiting review (in-app + FCM).
    */
   async notifyAdminsNewSongUpload(
@@ -1273,5 +1313,22 @@ export class PushNotificationService {
     }
 
     return data;
+  }
+}
+
+function signupRolePhrase(role: string): string {
+  switch (role) {
+    case 'artist':
+      return 'an artist';
+    case 'service_provider':
+      return 'a producer';
+    case 'dj':
+      return 'a DJ';
+    case 'musician':
+      return 'a musician';
+    case 'admin':
+      return 'an admin';
+    default:
+      return 'a listener';
   }
 }

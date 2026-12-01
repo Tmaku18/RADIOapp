@@ -21,7 +21,10 @@ const createBuilder = () => ({
 const mockUploadsService = { uploadProfileImage: jest.fn() };
 const mockConfigService = { get: jest.fn().mockReturnValue(undefined) };
 const mockImageModeration = { assertImageUrlAllowed: jest.fn() };
-const mockPushNotification = { sendPushNotification: jest.fn() };
+const mockPushNotification = {
+  sendPushNotification: jest.fn(),
+  notifyAdminsNewSignup: jest.fn().mockResolvedValue({ notified: 0 }),
+};
 const mockProRadioSub = {
   getAccess: jest.fn().mockResolvedValue({ hasAccess: false, status: null }),
 };

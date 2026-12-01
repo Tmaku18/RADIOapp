@@ -42,7 +42,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _liveActionLoading = false;
   String? _error;
   Map<String, dynamic> _analytics = {};
+  Map<String, dynamic> _online = const {'online': 0, 'places': [], 'users': []};
   Map<String, dynamic> _liveStatus = {'active': false};
+  Timer? _onlineTimer;
 
   List<Map<String, dynamic>> _songs = const [];
   List<AdminRadio> _radios = const [];
@@ -91,6 +93,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       if (mounted) setState(() {});
     });
     _loadInitial();
+    unawaited(_refreshOnline());
+    _onlineTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(_refreshOnline());
+    });
+  }
+
+  Future<void> _refreshOnline() async {
+    final data = await _tryLoad(_admin.getOnline);
+    if (!mounted || data == null) return;
+    setState(() => _online = data);
   }
 
   @override
@@ -108,6 +120,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _fallbackArtworkPathCtrl.dispose();
     _fallbackDurationCtrl.dispose();
     _freeRotationSearchCtrl.dispose();
+    _onlineTimer?.cancel();
     super.dispose();
   }
 

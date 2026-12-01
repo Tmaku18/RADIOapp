@@ -33,6 +33,7 @@ describe('AdminController', () => {
       {} as any,
       {} as any,
       {} as any,
+      {} as any,
     );
 
     const result = await controller.getSongs(
@@ -78,6 +79,7 @@ describe('AdminController', () => {
     };
     const controller = new AdminController(
       adminService as any,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,
@@ -128,6 +130,7 @@ describe('AdminController', () => {
     };
     const controller = new AdminController(
       adminService as any,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,

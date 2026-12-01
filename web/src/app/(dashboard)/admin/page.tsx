@@ -10,6 +10,20 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
+interface OnlineUser {
+  id: string;
+  displayName: string | null;
+  username: string | null;
+  screen: string;
+  platform: string;
+}
+
+interface OnlineSnapshot {
+  online: number;
+  places: Array<{ screen: string; count: number }>;
+  users: OnlineUser[];
+}
+
 interface Analytics {
   totalUsers: number;
   totalArtists: number;
@@ -22,6 +36,13 @@ interface Analytics {
   totalLikes: number;
 }
 
+function platformLabel(platform: string): string {
+  if (platform === 'ios') return 'iPhone';
+  if (platform === 'android') return 'Android';
+  if (platform === 'web') return 'Web';
+  return 'App';
+}
+
 export default function AdminDashboardPage() {
   const { profile } = useAuth();
   const router = useRouter();
@@ -31,6 +52,7 @@ export default function AdminDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<{ active: boolean; startedAt?: string } | null>(null);
   const [liveActionLoading, setLiveActionLoading] = useState(false);
+  const [online, setOnline] = useState<OnlineSnapshot | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +103,27 @@ export default function AdminDashboardPage() {
     adminApi.getLiveStatus()
       .then((res) => setLiveStatus(res.data))
       .catch(() => setLiveStatus({ active: false }));
+  }, [profile?.role, adminRoleHint]);
+
+  useEffect(() => {
+    if (!(profile?.role === 'admin' || adminRoleHint)) return;
+    let stopped = false;
+    const load = () => {
+      adminApi
+        .getOnline()
+        .then((res) => {
+          if (!stopped) setOnline(res.data);
+        })
+        .catch(() => {
+          if (!stopped) setOnline((current) => current ?? { online: 0, places: [], users: [] });
+        });
+    };
+    load();
+    const id = window.setInterval(load, 15000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
   }, [profile?.role, adminRoleHint]);
 
   const handleStartLive = async () => {
@@ -200,6 +243,42 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardContent className="pt-6">
+          <h2 className="text-lg font-semibold text-foreground mb-1">Online now</h2>
+          <p className="text-2xl font-bold text-foreground">
+            {(online?.online ?? 0).toLocaleString()}
+          </p>
+          <p className="text-sm text-muted-foreground mb-4">
+            People in the app in the last minute and a half
+          </p>
+          {online && online.places.length > 0 && (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {online.places.map((place) => (
+                <Badge key={place.screen} variant="secondary">
+                  {place.screen} · {place.count}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {online && online.users.length > 0 && (
+            <ul className="space-y-2">
+              {online.users.slice(0, 12).map((person) => (
+                <li key={person.id} className="text-sm text-foreground">
+                  <span className="font-medium">
+                    {person.displayName || person.username || 'Someone'}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {' '}
+                    · {person.screen} · {platformLabel(person.platform)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent className="pt-6">

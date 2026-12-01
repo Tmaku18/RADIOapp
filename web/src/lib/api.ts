@@ -2210,6 +2210,21 @@ export const paymentsApi = {
 
 export const adminApi = {
   getAnalytics: () => api.get('/admin/analytics'),
+  getOnline: () =>
+    api.get<{
+      online: number;
+      windowSeconds: number;
+      places: Array<{ screen: string; count: number }>;
+      users: Array<{
+        id: string;
+        displayName: string | null;
+        username: string | null;
+        role: string | null;
+        screen: string;
+        platform: string;
+        lastSeenAt: string;
+      }>;
+    }>('/admin/online'),
   getPendingPayouts: () =>
     api.get<{
       totalOwedCents: number;

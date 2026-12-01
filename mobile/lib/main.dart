@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/env.dart';
 import 'core/services/audio_player_service.dart';
 import 'core/services/radio_presence_service.dart';
+import 'core/services/app_presence.dart';
 import 'core/services/radio_background_sync_service.dart';
 import 'core/services/radio_connection_monitor.dart';
 import 'core/app_messenger.dart';
@@ -179,6 +180,8 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
+  final PresenceNavigatorObserver _presenceObserver = PresenceNavigatorObserver();
+
   @override
   void initState() {
     super.initState();
@@ -241,6 +244,8 @@ class _MyAppState extends State<MyApp> {
             AppRoutes.artistProfile,
             arguments: data['followerId'].toString(),
           );
+        } else if (type == 'user_signup') {
+          nav.pushNamed(AppRoutes.adminDashboard);
         } else if (type == 'app_update') {
           unawaited(
             AppUpdateService.openStoreUrl(data['storeUrl']?.toString()),
@@ -278,6 +283,7 @@ class _MyAppState extends State<MyApp> {
               DimensionTokens.bindBrightness(Theme.of(context).brightness);
               return KeyboardDismiss(child: child ?? const SizedBox.shrink());
             },
+            navigatorObservers: [_presenceObserver],
             initialRoute: AppRoutes.root,
             routes: {
               AppRoutes.root: (context) => const AuthWrapper(),
@@ -373,8 +379,10 @@ class AuthWrapper extends StatelessWidget {
               if (authService.isGuest) {
                 unawaited(authService.clearGuest());
               }
+              AppPresence.instance.start();
               return const PhoneMfaGate(child: _SignedInHome());
             }
+            AppPresence.instance.stop();
 
             if (!authService.guestReady) {
               return const SplashLoadingScreen();

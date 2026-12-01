@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { GenreOnboardingDialog } from '@/components/onboarding/GenreOnboardingDialog';
-import { notificationsApi, usersApi } from '@/lib/api';
+import api, { notificationsApi, usersApi } from '@/lib/api';
 import { hasArtistCapability } from '@/lib/roles';
 import { clearGuestBrowse, isGuestBrowse } from '@/lib/guest';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
@@ -226,6 +226,22 @@ export default function DashboardLayout({
       router.push('/login?redirect=' + encodeURIComponent(pathname));
     }
   }, [guestChecked, loading, user, router, pathname, guest]);
+
+  useEffect(() => {
+    if (!user || guest) return;
+    const screen = getPageTitle(pathname);
+    let stopped = false;
+    const send = () => {
+      if (stopped) return;
+      void api.post('/presence', { screen, platform: 'web' }).catch(() => {});
+    };
+    send();
+    const id = window.setInterval(send, 25000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [user, guest, pathname]);
 
   // Fallback role hint: if profile is delayed/missing, still unlock admin UI for allowlisted admins.
   useEffect(() => {

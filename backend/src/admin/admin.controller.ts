@@ -20,6 +20,7 @@ import { DEFAULT_RADIO_ID } from '../radio/radio-state.service';
 import { AppVersionService } from '../app-version/app-version.service';
 import { PaymentsService } from '../payments/payments.service';
 import { ModerationService } from '../moderation/moderation.service';
+import { PresenceService } from '../presence/presence.service';
 
 @Controller('admin')
 @Roles('admin')
@@ -29,6 +30,7 @@ export class AdminController {
     private readonly appVersionService: AppVersionService,
     private readonly paymentsService: PaymentsService,
     private readonly moderationService: ModerationService,
+    private readonly presenceService: PresenceService,
   ) {}
 
   /**
@@ -171,6 +173,12 @@ export class AdminController {
   @Get('analytics')
   async getAnalytics() {
     return this.adminService.getAnalytics();
+  }
+
+  /** People active in the app in the last minute and a half, grouped by screen. */
+  @Get('online')
+  async getOnline() {
+    return this.presenceService.onlineNow();
   }
 
   /**

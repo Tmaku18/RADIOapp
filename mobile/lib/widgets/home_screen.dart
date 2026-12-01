@@ -19,6 +19,7 @@ import '../core/auth/auth_service.dart';
 import '../core/services/push_notification_service.dart';
 import '../core/services/audio_player_service.dart';
 import '../core/services/radio_background_sync_service.dart';
+import '../core/services/app_presence.dart';
 import '../core/services/location_permission_service.dart';
 import '../core/services/app_tutorial_service.dart';
 import '../features/tutorial/app_tutorial.dart';
@@ -71,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _onTutorialReplayRequested,
     );
     _loadUserProfile();
+    _reportPlace();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final auth = Provider.of<AuthService>(context, listen: false);
       if (auth.currentUser == null) return;
@@ -109,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _sheetCovers = covers;
       _radioHighlighted = highlighted;
     });
+    _reportPlace();
   }
 
   /// Discover may be borrowing the shared player. Opening the sheet puts the
@@ -294,6 +297,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (prev == _tabDiscover && next != _tabDiscover) {
       RadioBackgroundSyncService.instance.releaseDiscoverClip();
     }
+    _reportPlace();
+  }
+
+  void _reportPlace() {
+    final role = _user?.role;
+    final canUpload = hasArtistCapability(role);
+    final place = _playerSheet.value >= 0.5
+        ? 'Radio'
+        : switch (_currentIndex) {
+            _tabFeed => 'Feed',
+            _tabDiscover => 'Discover',
+            4 => canUpload ? 'Pro' : 'Vote',
+            _ => 'Home',
+          };
+    AppPresence.instance.setHomePlace(place);
   }
 
   Future<void> _signOut() async {
