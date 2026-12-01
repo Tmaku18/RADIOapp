@@ -13,6 +13,7 @@ import '../../core/services/users_service.dart';
 import '../artist/share_artist_sheet.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
+import '../profile/profile_stories.dart';
 import 'widgets/feed_video_tile.dart';
 import 'widgets/pro_network_paywall_sheet.dart';
 
@@ -270,11 +271,16 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: surfaces.elevated,
-                  backgroundImage: avatar.isNotEmpty ? CachedNetworkImageProvider(avatar) : null,
-                  child: avatar.isEmpty ? const Icon(Icons.person_outline) : null,
+                ProfileStoryRing(
+                  userId: widget.userId,
+                  mine: _isOwnProfile,
+                  hidePrivate: widget.previewAsVisitor,
+                  child: CircleAvatar(
+                    radius: 26,
+                    backgroundColor: surfaces.elevated,
+                    backgroundImage: avatar.isNotEmpty ? CachedNetworkImageProvider(avatar) : null,
+                    child: avatar.isEmpty ? const Icon(Icons.person_outline) : null,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

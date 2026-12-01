@@ -8,10 +8,12 @@ export function ProfileStories({
   userId,
   mine,
   hidePrivate = false,
+  children,
 }: {
   userId: string;
   mine: boolean;
   hidePrivate?: boolean;
+  children: React.ReactNode;
 }) {
   const [stories, setStories] = useState<ProfileStory[]>([]);
   const [open, setOpen] = useState(false);
@@ -63,40 +65,38 @@ export function ProfileStories({
     load();
   };
 
-  if (!mine && visible.length === 0) return null;
+  const photo =
+    visible.length > 0 ? (
+      <button
+        type="button"
+        aria-label="Play story"
+        onClick={() => {
+          setIndex(0);
+          setOpen(true);
+        }}
+        className="rounded-full bg-gradient-to-tr from-amber-400 to-fuchsia-500 p-[3px]"
+      >
+        <span className="block rounded-full bg-background p-[2px]">{children}</span>
+      </button>
+    ) : (
+      children
+    );
 
   return (
     <>
-      <button
-        type="button"
-        aria-label={visible.length ? 'View stories' : 'Add a story'}
-        onClick={() => {
-          if (visible.length) {
-            setIndex(0);
-            setOpen(true);
-          } else if (mine) {
-            setComposing(true);
-          }
-        }}
-        className={`rounded-full p-[3px] ${
-          visible.length
-            ? 'bg-gradient-to-tr from-amber-400 to-fuchsia-500'
-            : 'bg-white/20'
-        }`}
-      >
-        <span className="block rounded-full bg-background p-[3px] text-xs">
-          {visible.length ? `${visible.length}` : mine ? '+' : ''}
-        </span>
-      </button>
-      {mine && visible.length > 0 && (
-        <button
-          type="button"
-          className="text-xs underline"
-          onClick={() => setComposing(true)}
-        >
-          Add story
-        </button>
-      )}
+      <div className="relative shrink-0">
+        {photo}
+        {mine && (
+          <button
+            type="button"
+            aria-label="Add a story"
+            onClick={() => setComposing(true)}
+            className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-cyan-400 text-sm font-bold text-black"
+          >
+            +
+          </button>
+        )}
+      </div>
       {open && current && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black">
           <button

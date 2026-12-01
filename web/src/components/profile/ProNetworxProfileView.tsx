@@ -360,26 +360,24 @@ export function ProNetworxProfileView({ userId }: { userId?: string }) {
                   )}
                 </div>
               )}
-              <div className="mb-3 flex items-center gap-3">
-                <ProfileStories userId={id} mine={showOwner} hidePrivate={viewAsVisitor} />
-                <span className="text-xs text-muted-foreground">Stories</span>
-              </div>
               <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                 <div className="flex items-end gap-4">
-                  {data.avatarUrl ? (
-                    <Image
-                      src={data.avatarUrl}
-                      alt={data.displayName ?? 'Avatar'}
-                      width={128}
-                      height={128}
-                      className="rounded-full object-cover border-4 border-background shadow-lg size-24 sm:size-32 shrink-0"
-                      unoptimized={shouldUnoptimize(data.avatarUrl)}
-                    />
-                  ) : (
-                    <div className="size-24 sm:size-32 rounded-full bg-muted border-4 border-background flex items-center justify-center text-4xl shrink-0">
-                      ✦
-                    </div>
-                  )}
+                  <ProfileStories userId={id} mine={showOwner} hidePrivate={viewAsVisitor}>
+                    {data.avatarUrl ? (
+                      <Image
+                        src={data.avatarUrl}
+                        alt={data.displayName ?? 'Avatar'}
+                        width={128}
+                        height={128}
+                        className="rounded-full object-cover border-4 border-background shadow-lg size-24 sm:size-32 shrink-0"
+                        unoptimized={shouldUnoptimize(data.avatarUrl)}
+                      />
+                    ) : (
+                      <div className="size-24 sm:size-32 rounded-full bg-muted border-4 border-background flex items-center justify-center text-4xl shrink-0">
+                        ✦
+                      </div>
+                    )}
+                  </ProfileStories>
                   <div className="pb-1 min-w-0">
                     <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
                       {data.displayName || 'Unnamed'}

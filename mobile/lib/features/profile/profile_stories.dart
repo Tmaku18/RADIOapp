@@ -79,11 +79,13 @@ class ProfileStoryRing extends StatefulWidget {
   const ProfileStoryRing({
     super.key,
     required this.userId,
-    required this.mine,
+    required this.child,
+    this.mine = false,
     this.hidePrivate = false,
   });
 
   final String userId;
+  final Widget child;
   final bool mine;
   final bool hidePrivate;
 
@@ -165,43 +167,70 @@ class _ProfileStoryRingState extends State<ProfileStoryRing> {
     await _load();
   }
 
+  void _open(List<ProfileStory> visible) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _StoryViewer(
+          stories: visible,
+          onDelete: (story) async {
+            await _stories.remove(story.id);
+            await _load();
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = _visible;
-    if (!widget.mine && visible.isEmpty) return const SizedBox.shrink();
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: visible.isEmpty
-              ? (widget.mine ? _add : null)
-              : () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => _StoryViewer(
-                        stories: visible,
-                        onDelete: (story) async {
-                          await _stories.remove(story.id);
-                          await _load();
-                        },
-                      ),
-                    ),
-                  ),
+    Widget photo = widget.child;
+    if (visible.isNotEmpty) {
+      photo = GestureDetector(
+        onTap: () => _open(visible),
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [Color(0xFFF59E0B), Color(0xFFD946EF)],
+            ),
+          ),
           child: Container(
-            padding: const EdgeInsets.all(3),
+            padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: visible.isEmpty
-                  ? null
-                  : const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFD946EF)]),
-              border: visible.isEmpty ? Border.all(color: Colors.white24) : null,
+              color: Theme.of(context).colorScheme.surface,
             ),
-            child: CircleAvatar(
-              radius: 28,
-              child: Text(visible.isEmpty ? '+' : '${visible.length}'),
+            child: widget.child,
+          ),
+        ),
+      );
+    }
+
+    if (!widget.mine) return photo;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        photo,
+        Positioned(
+          right: -2,
+          bottom: -2,
+          child: Material(
+            color: const Color(0xFF22D3EE),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _add,
+              child: const SizedBox(
+                width: 22,
+                height: 22,
+                child: Icon(Icons.add, size: 16, color: Colors.black),
+              ),
             ),
           ),
         ),
-        if (widget.mine && visible.isNotEmpty)
-          TextButton(onPressed: _add, child: const Text('Add story')),
       ],
     );
   }
@@ -317,7 +346,7 @@ class _StoryViewerState extends State<_StoryViewer> {
               child: TextButton(
                 onPressed: () async {
                   await widget.onDelete(story);
-                  if (mounted) Navigator.pop(context);
+                  if (context.mounted) Navigator.pop(context);
                 },
                 child: const Text('Delete', style: TextStyle(color: Colors.white)),
               ),

@@ -29,6 +29,7 @@ import '../../core/services/albums_service.dart';
 import '../../core/theme/networx_extensions.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../../widgets/safety/report_block_sheet.dart';
+import '../profile/profile_stories.dart';
 import 'manage_albums_sheet.dart';
 import 'share_artist_sheet.dart';
 import '../../core/models/song_sort.dart';
@@ -1261,15 +1262,20 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
               glass(
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: surfaces.elevated,
-                      backgroundImage: headerArt != null
-                          ? CachedNetworkImageProvider(headerArt)
-                          : null,
-                      child: headerArt == null
-                          ? const Icon(Icons.person_outline)
-                          : null,
+                    ProfileStoryRing(
+                      userId: widget.artistId,
+                      mine: _isOwnerProfile,
+                      hidePrivate: widget.previewAsVisitor,
+                      child: CircleAvatar(
+                        radius: 26,
+                        backgroundColor: surfaces.elevated,
+                        backgroundImage: headerArt != null
+                            ? CachedNetworkImageProvider(headerArt)
+                            : null,
+                        child: headerArt == null
+                            ? const Icon(Icons.person_outline)
+                            : null,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(

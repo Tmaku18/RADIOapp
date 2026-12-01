@@ -15,6 +15,7 @@ import '../../core/services/users_service.dart';
 import '../../core/navigation/home_tab_intent.dart';
 import '../../core/utils/image_crop_picker.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
+import 'profile_stories.dart';
 import '../account/delete_account_flow.dart';
 import '../pro_networx/widgets/feed_video_tile.dart';
 import '../../widgets/states/app_states.dart';
@@ -1002,14 +1003,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 20),
                     ],
                     Center(
-                      child: CircleAvatar(
-                        radius: 60,
-                        backgroundImage: _user!.avatarUrl != null
-                            ? CachedNetworkImageProvider(_user!.avatarUrl!)
-                            : null,
-                        child: _user!.avatarUrl == null
-                            ? const Icon(Icons.person, size: 60)
-                            : null,
+                      child: ProfileStoryRing(
+                        userId: _user!.id,
+                        mine: true,
+                        child: CircleAvatar(
+                          radius: 60,
+                          backgroundImage: _user!.avatarUrl != null
+                              ? CachedNetworkImageProvider(_user!.avatarUrl!)
+                              : null,
+                          child: _user!.avatarUrl == null
+                              ? const Icon(Icons.person, size: 60)
+                              : null,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),

@@ -5,8 +5,6 @@ import '../../core/auth/auth_service.dart';
 import '../../core/navigation/app_routes.dart';
 import '../artist/artist_profile_screen.dart';
 import '../pro_networx/pro_profile_screen.dart';
-import 'profile_stories.dart';
-
 /// One public page for the radio artist profile and the Pro-Networx profile.
 /// Music, posts, services, and portfolio stay in the screens that already
 /// have them. Stories sit above both.
@@ -87,14 +85,6 @@ class _UnifiedProfileScreenState extends State<UnifiedProfileScreen> {
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: ProfileStoryRing(
-                userId: widget.userId,
-                mine: showOwner,
-                hidePrivate: _viewAsVisitor,
-              ),
-            ),
             Expanded(
               child: TabBarView(
                 children: [
