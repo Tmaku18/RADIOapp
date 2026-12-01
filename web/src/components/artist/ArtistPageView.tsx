@@ -120,9 +120,9 @@ type LegacyUserResponse = {
 
 function pickSongSort(song: ArtistSong) {
   return {
-    title: song.title,
+    title: song.title ?? '',
     createdAt: song.createdAt,
-    likeCount: song.likeCount,
+    likeCount: song.likeCount ?? 0,
     heardCount: song.listenCount ?? song.profilePlayCount ?? song.playCount ?? 0,
   };
 }
@@ -411,7 +411,7 @@ export function ArtistPageView({
 
   const tracks = useMemo(
     () =>
-      (data?.librarySongs ?? []).map((song) =>
+      (Array.isArray(data?.librarySongs) ? data.librarySongs : []).map((song) =>
         toDiscographyTrack(song, likedBySongId, ownedIds),
       ),
     [data?.librarySongs, likedBySongId, ownedIds],
@@ -420,15 +420,23 @@ export function ArtistPageView({
   const albumGroups = useMemo(() => {
     return (data?.albums ?? []).map((album) => ({
       ...album,
-      tracks: sortSongRows(album.tracks, songSort, pickSongSort),
+      tracks: sortSongRows(
+        Array.isArray(album.tracks) ? album.tracks : [],
+        songSort,
+        pickSongSort,
+      ),
     }));
   }, [data?.albums, songSort]);
 
   const singles = useMemo(() => {
     const inAlbum = new Set(
-      (data?.albums ?? []).flatMap((album) => album.tracks.map((track) => track.id)),
+      (data?.albums ?? []).flatMap((album) =>
+        (Array.isArray(album.tracks) ? album.tracks : []).map((track) => track.id),
+      ),
     );
-    const rows = (data?.librarySongs ?? []).filter((song) => !inAlbum.has(song.id));
+    const rows = (Array.isArray(data?.librarySongs) ? data.librarySongs : []).filter(
+      (song) => !inAlbum.has(song.id),
+    );
     return sortSongRows(rows, songSort, pickSongSort);
   }, [data?.albums, data?.librarySongs, songSort]);
 
@@ -560,7 +568,10 @@ export function ArtistPageView({
     const songId = new URLSearchParams(window.location.search).get('song');
     if (!songId) return;
     sharedSongAutoPlayedRef.current = true;
-    const song = [...data.popularSongs, ...data.librarySongs].find(
+    const song = [
+      ...(Array.isArray(data.popularSongs) ? data.popularSongs : []),
+      ...(Array.isArray(data.librarySongs) ? data.librarySongs : []),
+    ].find(
       (s) => s.id === songId,
     );
     // Browser autoplay policy may still require a tap; the track is loaded
@@ -686,7 +697,9 @@ export function ArtistPageView({
     );
   }
 
-  if (variant === 'catalog' && data.librarySongs.length === 0) {
+  const librarySongs = Array.isArray(data.librarySongs) ? data.librarySongs : [];
+  const popularSongs = Array.isArray(data.popularSongs) ? data.popularSongs : [];
+  if (variant === 'catalog' && librarySongs.length === 0) {
     return null;
   }
 
@@ -789,7 +802,7 @@ export function ArtistPageView({
         </Card>
       )}
 
-      {variant === 'page' && (data.artist.socials.instagramUrl ||
+      {variant === 'page' && data.artist.socials && (data.artist.socials.instagramUrl ||
         data.artist.socials.twitterUrl ||
         data.artist.socials.youtubeUrl ||
         data.artist.socials.tiktokUrl ||
@@ -828,7 +841,7 @@ export function ArtistPageView({
         <CardContent className="pt-6">
           <h2 className="font-semibold text-xl mb-4">Popular</h2>
           <div className="space-y-2">
-            {data.popularSongs.slice(0, 5).map((song, idx) => {
+            {popularSongs.slice(0, 5).map((song, idx) => {
               const isLiked = !!likedBySongId[song.id];
               return (
                 <div

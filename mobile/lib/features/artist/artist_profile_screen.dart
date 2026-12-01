@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -127,8 +126,12 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
       if (!mounted) return;
       if (_isProRadioActive) {
         final id = _proRadioQueue.current?.songId;
-        if (id != null && id != _activeSongId) {
+        final onThisPage =
+            id != null && _tracks.any((track) => track.id == id);
+        if (onThisPage && id != _activeSongId) {
           setState(() => _activeSongId = id);
+        } else if (!onThisPage && _activeSongId != null) {
+          setState(() => _activeSongId = null);
         }
         final handler = AudioPlayerService.handler;
         final audible = s.playing && !handler.userPaused;
@@ -170,12 +173,20 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
     return tag.extras?['source']?.toString() == 'pro_radio';
   }
 
-  Future<({List<Song> tracks, List<_AlbumGroup> albums})>
-      _loadArtistProfileBundle() async {
+  Future<
+      ({
+        List<Song> tracks,
+        List<_AlbumGroup> albums,
+        Map<String, dynamic>? artist,
+      })> _loadArtistProfileBundle() async {
     final api = ApiService();
     final raw = await api.get('users/${widget.artistId}/artist-profile');
     if (raw is! Map) {
-      return (tracks: const <Song>[], albums: const <_AlbumGroup>[]);
+      return (
+        tracks: const <Song>[],
+        albums: const <_AlbumGroup>[],
+        artist: null,
+      );
     }
     final list = raw['librarySongs'];
     final tracks = list is List
@@ -212,7 +223,11 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
         );
       }
     }
-    return (tracks: tracks, albums: albums);
+    final artistRaw = raw['artist'];
+    final artist = artistRaw is Map
+        ? artistRaw.map((k, v) => MapEntry(k.toString(), v))
+        : null;
+    return (tracks: tracks, albums: albums, artist: artist);
   }
 
   List<_AlbumGroup> _groupTracksIntoAlbums(
@@ -308,6 +323,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
           me != null && me.id == widget.artistId && !widget.previewAsVisitor;
       late final List<Song> tracks;
       late final List<_AlbumGroup> albumGroups;
+      Map<String, dynamic>? publicArtist;
       if (isOwner) {
         final mine = await Future.wait<Object>([
           _songs.getMine(),
@@ -322,11 +338,30 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
         final bundle = await bundleFuture;
         tracks = bundle.tracks;
         albumGroups = bundle.albums;
+        publicArtist = bundle.artist;
       }
-      final artistRaw = await artistFuture;
-      final artist = (artistRaw is Map<String, dynamic>)
-          ? app_user.User.fromJson(artistRaw)
-          : null;
+      // The public catalog is enough to paint the page. A failure on the
+      // private user record must not blank the screen after that long load.
+      app_user.User? artist;
+      try {
+        final artistRaw = await artistFuture;
+        if (artistRaw is Map) {
+          artist = app_user.User.fromJson(
+            artistRaw.map((k, v) => MapEntry(k.toString(), v)),
+          );
+        }
+      } catch (_) {}
+      if (artist == null && isOwner) artist = me;
+      if (artist == null && publicArtist != null) {
+        try {
+          final socials = publicArtist['socials'];
+          artist = app_user.User.fromJson({
+            ...publicArtist,
+            if (socials is Map)
+              ...socials.map((k, v) => MapEntry(k.toString(), v)),
+          });
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _isOwnerProfile = isOwner;
@@ -334,6 +369,11 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
         _tracks = tracks;
         _albumGroups = albumGroups;
         _loading = false;
+        _error = null;
+        if (_activeSongId != null &&
+            !tracks.any((track) => track.id == _activeSongId)) {
+          _activeSongId = null;
+        }
         if (isOwner || me == null) {
           _following = false;
           _favorited = false;
@@ -347,9 +387,9 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
         if (me != null) _loadLikes(),
         _loadLiveStatus(),
       ]));
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = "Couldn't open this profile.");
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -1157,26 +1197,56 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
     );
   }
 
+  /// A second Scaffold inside the profile tab paints an empty grey page on
+  /// device. The tab already has a scaffold, so the embedded page is just
+  /// its body.
+  Widget _shell(
+    Widget body, {
+    String? title,
+    List<Widget>? actions,
+  }) {
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title ?? 'Artist'),
+        actions: actions,
+      ),
+      body: body,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final surfaces = context.networxSurfaces;
     final scheme = Theme.of(context).colorScheme;
 
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return _shell(const Center(child: CircularProgressIndicator()));
     }
     if (_error != null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Artist')),
-        body: Center(
+      return _shell(
+        Center(
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              _error!,
-              style: TextStyle(color: surfaces.textSecondary),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: surfaces.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                ),
+              ],
             ),
           ),
         ),
+        title: 'Artist',
       );
     }
 
@@ -1189,53 +1259,17 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
     final isLoggedIn = auth.currentUser != null;
 
     Widget glass({required Widget child}) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: surfaces.glassBlur,
-            sigmaY: surfaces.glassBlur,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: surfaces.glassBgOpacity),
-              border: Border.all(
-                color: Colors.white.withValues(
-                  alpha: surfaces.glassBorderOpacity,
-                ),
-              ),
-              boxShadow: surfaces.glassShadow,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            padding: const EdgeInsets.all(14),
-            child: child,
-          ),
-        ),
+      // Blur on every song card blanks the page on device (a grey screen
+      // once the catalog finishes loading). The rest of the app already
+      // paints these cards without a backdrop filter.
+      return GlassCard(
+        padding: const EdgeInsets.all(14),
+        child: child,
       );
     }
 
-    return Scaffold(
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-        title: Text(displayName),
-        actions: [
-          if (!_isOwnerProfile)
-            IconButton(
-              tooltip: 'Report or block',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => ReportBlockSheet.show(
-                context,
-                userId: widget.artistId,
-                displayName: _artist?.displayName,
-                contextType: 'profile',
-                contextId: widget.artistId,
-              ),
-            ),
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      body: Stack(
+    return _shell(
+      Stack(
         children: [
           ListView(
             controller: _scrollController,
@@ -1488,7 +1522,7 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
           ),
 
           // Sticky “Now Playing” bar
-          if (_activeSongId != null)
+          if (_activeIndex >= 0)
             Positioned(
               left: 16,
               right: 16,
@@ -1573,6 +1607,22 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
             ),
         ],
       ),
+      title: displayName,
+      actions: [
+        if (!_isOwnerProfile)
+          IconButton(
+            tooltip: 'Report or block',
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => ReportBlockSheet.show(
+              context,
+              userId: widget.artistId,
+              displayName: _artist?.displayName,
+              contextType: 'profile',
+              contextId: widget.artistId,
+            ),
+          ),
+        IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+      ],
     );
   }
 
@@ -1581,7 +1631,14 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
     ColorScheme scheme,
     Widget Function({required Widget child}) glass,
   ) {
-    final beats = _sortedSongs(_tracks.where((t) => t.isBeat).toList());
+    final inAnyAlbum = <String>{
+      for (final album in _albumGroups) ...album.tracks.map((t) => t.id),
+    };
+    // A song card is keyed by its id. Showing the same beat in "Beats for
+    // sale" and again inside an album throws and blanks the page.
+    final beats = _sortedSongs(
+      _tracks.where((t) => t.isBeat && !inAnyAlbum.contains(t.id)).toList(),
+    );
     final songs = _sortedSongs(_tracks.where((t) => !t.isBeat).toList());
     final widgets = <Widget>[];
 

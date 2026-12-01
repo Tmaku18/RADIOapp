@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -92,8 +92,31 @@ type ProPublicProfile = {
   portfolio?: PortfolioItem[];
 };
 
-function shouldUnoptimize(url?: string | null): boolean {
-  return !!url && /^https?:\/\//i.test(url);
+function remoteImageUrl(url?: string | null): string | null {
+  const value = url?.trim() ?? '';
+  return /^https?:\/\//i.test(value) ? value : null;
+}
+
+class ProfileSectionBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <p className="text-sm text-muted-foreground">
+          Couldn&apos;t load this artist&apos;s music.
+        </p>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function formatPriceCents(
@@ -282,13 +305,16 @@ export function ProNetworxProfileView({ userId }: { userId?: string }) {
       ].filter((item) => !!item.url?.trim()),
     [data],
   );
-  const experience = (data?.experience ?? []).filter(
+  const experience = (Array.isArray(data?.experience) ? data.experience : []).filter(
     (e) => e.title?.trim() || e.company?.trim(),
   );
-  const education = (data?.education ?? []).filter((e) => e.school?.trim());
-  const featured = (data?.featured ?? []).filter(
+  const education = (Array.isArray(data?.education) ? data.education : []).filter(
+    (e) => e.school?.trim(),
+  );
+  const featured = (Array.isArray(data?.featured) ? data.featured : []).filter(
     (f) => f.url?.trim() || f.title?.trim(),
   );
+  const skills = Array.isArray(data?.skills) ? data.skills : [];
   const aboutText = (data?.about ?? data?.bio ?? '').trim();
   const headlineText =
     data?.currentTitle ?? data?.skillsHeadline ?? data?.headline ?? '—';
@@ -325,21 +351,21 @@ export function ProNetworxProfileView({ userId }: { userId?: string }) {
           {/* Hero / banner card */}
           <Card className="glass-panel border border-border overflow-hidden mb-6">
             <div className="relative w-full h-32 sm:h-44 bg-muted/50">
-              {data.heroImageUrl ? (
+              {remoteImageUrl(data.heroImageUrl) ? (
                 <Image
-                  src={data.heroImageUrl}
+                  src={remoteImageUrl(data.heroImageUrl)!}
                   alt=""
                   fill
                   className="object-cover"
-                  unoptimized={shouldUnoptimize(data.heroImageUrl)}
+                  unoptimized
                 />
-              ) : data.mediaPreviewUrl && data.mediaPreviewType === 'image' ? (
+              ) : data.mediaPreviewType === 'image' && remoteImageUrl(data.mediaPreviewUrl) ? (
                 <Image
-                  src={data.mediaPreviewUrl}
+                  src={remoteImageUrl(data.mediaPreviewUrl)!}
                   alt=""
                   fill
                   className="object-cover opacity-80"
-                  unoptimized={shouldUnoptimize(data.mediaPreviewUrl)}
+                  unoptimized
                 />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-primary/30 via-primary/10 to-transparent" />
@@ -363,14 +389,14 @@ export function ProNetworxProfileView({ userId }: { userId?: string }) {
               <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                 <div className="flex items-end gap-4">
                   <ProfileStories userId={id} mine={showOwner} hidePrivate={viewAsVisitor}>
-                    {data.avatarUrl ? (
+                    {remoteImageUrl(data.avatarUrl) ? (
                       <Image
-                        src={data.avatarUrl}
+                        src={remoteImageUrl(data.avatarUrl)!}
                         alt={data.displayName ?? 'Avatar'}
                         width={128}
                         height={128}
                         className="rounded-full object-cover border-4 border-background shadow-lg size-24 sm:size-32 shrink-0"
-                        unoptimized={shouldUnoptimize(data.avatarUrl)}
+                        unoptimized
                       />
                     ) : (
                       <div className="size-24 sm:size-32 rounded-full bg-muted border-4 border-background flex items-center justify-center text-4xl shrink-0">
@@ -518,12 +544,12 @@ export function ProNetworxProfileView({ userId }: { userId?: string }) {
                 </Card>
               )}
 
-              {data.skills.length > 0 && (
+              {skills.length > 0 && (
                 <Card className="glass-panel border border-border">
                   <CardContent className="pt-6 space-y-3">
                     <h2 className="text-lg font-semibold text-foreground">Skills</h2>
                     <div className="flex flex-wrap gap-2">
-                      {data.skills.map((s) => (
+                      {skills.map((s) => (
                         <Badge key={s} variant="secondary" className="font-normal">
                           {s.replace(/_/g, ' ')}
                         </Badge>
@@ -625,7 +651,9 @@ export function ProNetworxProfileView({ userId }: { userId?: string }) {
                 </Card>
               )}
 
-              <ArtistPageView artistId={id} mode="dashboard" variant="catalog" />
+              <ProfileSectionBoundary>
+                <ArtistPageView artistId={id} mode="dashboard" variant="catalog" />
+              </ProfileSectionBoundary>
 
               {/* Instagram-style portfolio grid (Pro-Networx feed posts) */}
               <Card className="glass-panel border border-border">

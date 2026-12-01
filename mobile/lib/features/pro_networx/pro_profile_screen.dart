@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
@@ -160,53 +159,55 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
     if (ok == true) _load();
   }
 
+  Widget _shell(Widget body) {
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pro-Networx Profile'),
+        actions: [
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      body: body,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final surfaces = context.networxSurfaces;
     final scheme = Theme.of(context).colorScheme;
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     Widget glass({required Widget child}) {
-      final panel = Container(
-        decoration: BoxDecoration(
-          color: isDark
-              ? Colors.white.withValues(alpha: surfaces.glassBgOpacity)
-              : surfaces.elevated,
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: surfaces.glassBorderOpacity)
-                : surfaces.border,
-          ),
-          boxShadow: surfaces.glassShadow,
-          borderRadius: BorderRadius.circular(18),
-        ),
+      return GlassCard(
         padding: const EdgeInsets.all(14),
         child: child,
-      );
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: isDark
-            ? BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: surfaces.glassBlur,
-                  sigmaY: surfaces.glassBlur,
-                ),
-                child: panel,
-              )
-            : panel,
       );
     }
 
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return _shell(const Center(child: CircularProgressIndicator()));
     }
     if (_error != null || _profile == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Pro-Networx')),
-        body: Center(
+      return _shell(
+        Center(
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(_error ?? 'Failed to load profile', style: TextStyle(color: surfaces.textSecondary)),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _error ?? 'Failed to load profile',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: surfaces.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -232,14 +233,8 @@ class _ProNetworxProfileScreenState extends State<ProNetworxProfileScreen> {
 
     final portfolio = (p['portfolio'] is List) ? (p['portfolio'] as List) : const [];
 
-    return Scaffold(
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-        title: const Text('Pro-Networx Profile'),
-        actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))],
-      ),
-      body: ListView(
+    return _shell(
+      ListView(
         padding: const EdgeInsets.all(16),
         children: [
           ClipRRect(
