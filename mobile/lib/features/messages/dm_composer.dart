@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/env.dart';
 import '../../core/services/messages_service.dart';
+import '../../widgets/keyboard_dismiss.dart';
 
 /// Text, photo, short video, and hold-to-record voice notes for a DM thread.
 class DmComposer extends StatefulWidget {
@@ -40,7 +41,14 @@ class _DmComposerState extends State<DmComposer> {
   int? _previewDurationMs;
 
   @override
+  void initState() {
+    super.initState();
+    KeyboardDismiss.suppressFloating();
+  }
+
+  @override
   void dispose() {
+    KeyboardDismiss.restoreFloating();
     _draft.dispose();
     _recorder.dispose();
     super.dispose();
@@ -217,18 +225,47 @@ class _DmComposerState extends State<DmComposer> {
             ),
           Row(
             children: [
-              IconButton(
-                tooltip: 'Photo',
-                onPressed: _sending ? null : () => _attach(ImageSource.gallery),
-                icon: const Icon(Icons.photo_outlined),
+              PopupMenuButton<String>(
+                tooltip: 'Media',
+                enabled: !_sending,
+                icon: const Icon(Icons.perm_media_outlined),
+                onSelected: (value) {
+                  if (value == 'video') {
+                    _attach(ImageSource.gallery, video: true);
+                  } else {
+                    _attach(ImageSource.gallery);
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'photo',
+                    child: Row(
+                      children: [
+                        Icon(Icons.photo_outlined),
+                        SizedBox(width: 12),
+                        Text('Photo'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'video',
+                    child: Row(
+                      children: [
+                        Icon(Icons.videocam_outlined),
+                        SizedBox(width: 12),
+                        Text('Video'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Video',
-                onPressed: _sending
-                    ? null
-                    : () => _attach(ImageSource.gallery, video: true),
-                icon: const Icon(Icons.videocam_outlined),
-              ),
+              if (MediaQuery.viewInsetsOf(context).bottom > 0)
+                IconButton(
+                  tooltip: 'Hide keyboard',
+                  onPressed: () =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
+                  icon: const Icon(Icons.keyboard_hide),
+                ),
               GestureDetector(
                 onLongPressStart: (_) => _startVoice(),
                 onLongPressEnd: (_) => _stopVoice(),
