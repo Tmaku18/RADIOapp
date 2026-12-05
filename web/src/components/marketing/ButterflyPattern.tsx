@@ -3,6 +3,8 @@
 import { useId } from 'react';
 import {
   PATTERN_ORIGIN,
+  patternAntennae,
+  patternAntennaTips,
   patternBars,
   patternSwooshes,
 } from '@/components/dimension/networx-butterfly-mark';
@@ -62,9 +64,15 @@ export function ButterflyPattern({
                 {patternSwooshes().map((d) => (
                   <path key={`glow-${d}`} d={d} />
                 ))}
+                {patternAntennae().map((d) => (
+                  <path key={`glow-${d}`} d={d} />
+                ))}
               </g>
               <g strokeWidth={2.2} strokeLinecap="round">
                 {patternSwooshes().map((d) => (
+                  <path key={d} d={d} />
+                ))}
+                {patternAntennae().map((d) => (
                   <path key={d} d={d} />
                 ))}
               </g>
@@ -85,6 +93,9 @@ export function ButterflyPattern({
                   rx={3}
                   ry={6}
                 />
+                {patternAntennaTips().map((tip) => (
+                  <circle key={`${tip.cx}-${tip.cy}`} cx={tip.cx} cy={tip.cy} r={1.8} />
+                ))}
               </g>
             </g>
           </pattern>

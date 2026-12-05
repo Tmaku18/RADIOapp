@@ -257,7 +257,18 @@ export function DimensionHomeSections({
               </h2>
             </div>
           </Reveal>
-          <div className="marquee gap-5 px-6">
+          <div
+            className="marquee gap-5 px-6"
+            onPointerDown={(event) => {
+              event.currentTarget.style.animationPlayState = 'paused';
+            }}
+            onPointerUp={(event) => {
+              event.currentTarget.style.animationPlayState = '';
+            }}
+            onPointerCancel={(event) => {
+              event.currentTarget.style.animationPlayState = '';
+            }}
+          >
             {[...trending.artists, ...trending.artists].map((a, i) => (
               <Link
                 key={`${a.id}-${i}`}

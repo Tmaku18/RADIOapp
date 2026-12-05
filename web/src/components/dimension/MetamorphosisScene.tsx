@@ -8,6 +8,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Points, PointMaterial, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import {
+  ANTENNA,
   LORE_MARK_SCALE,
   LOWER_BARS,
   LOWER_SWOOSH,
@@ -609,6 +610,38 @@ function ButterflyWing({ side = 1, unfoldRef }) {
   );
 }
 
+function LoreAntennae() {
+  const geom = useMemo(() => {
+    const [a, b, c, d] = ANTENNA.map((p) => markToThree(p, LORE_MARK_SCALE));
+    const curve = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(...a),
+      new THREE.Vector3(...b),
+      new THREE.Vector3(...c),
+      new THREE.Vector3(...d),
+    );
+    return new THREE.TubeGeometry(curve, 16, 0.011, 5, false);
+  }, []);
+  const tip = markToThree(ANTENNA[3], LORE_MARK_SCALE);
+  return (
+    <group>
+      <mesh geometry={geom}>
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh position={tip}>
+        <sphereGeometry args={[0.03, 10, 10]} />
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh geometry={geom} scale={[-1, 1, 1]}>
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh position={[-tip[0], tip[1], tip[2]]}>
+        <sphereGeometry args={[0.03, 10, 10]} />
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 function Stage3Wings({ activeRef, progressRef }) {
   const root = useRef();
   const left = useRef();
@@ -660,6 +693,7 @@ function Stage3Wings({ activeRef, progressRef }) {
           toneMapped={false}
         />
       </mesh>
+      <LoreAntennae />
       <group ref={right}>
         <ButterflyWing side={1} unfoldRef={unfoldRef} />
       </group>

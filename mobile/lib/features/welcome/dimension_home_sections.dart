@@ -247,9 +247,9 @@ class _DimensionHomeSectionsState extends State<DimensionHomeSections> {
                         .map(
                           (a) => TrendingArtistMarqueeCard(
                             artist: a,
-                            onTap: () => Navigator.of(context).pushNamed(
-                              AppRoutes.artistProfile,
-                              arguments: a.id,
+                            onTap: () => AppRoutes.openArtistProfile(
+                              context,
+                              artistId: a.id,
                             ),
                           ),
                         )

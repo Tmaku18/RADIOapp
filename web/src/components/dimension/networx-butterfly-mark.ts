@@ -23,6 +23,14 @@ export const LOWER_SWOOSH: readonly MarkPoint[] = [
   [52, 8],
 ];
 
+/** Right antenna. Starts at the top of the body and curls up and out. */
+export const ANTENNA: readonly MarkPoint[] = [
+  [1.5, -6],
+  [7, -18],
+  [13, -26],
+  [18, -31],
+];
+
 /** x, top, height. Right wing only. Tallest under the high part of each swoosh. */
 export const UPPER_BARS: readonly (readonly [number, number, number])[] = [
   [8, -9, 10],
@@ -62,6 +70,20 @@ export function patternSwooshes(): string[] {
     cubicPath(UPPER_SWOOSH, x, y, -1),
     cubicPath(LOWER_SWOOSH, x, y, 1),
     cubicPath(LOWER_SWOOSH, x, y, -1),
+  ];
+}
+
+export function patternAntennae(): string[] {
+  const { x, y } = PATTERN_ORIGIN;
+  return [cubicPath(ANTENNA, x, y, 1), cubicPath(ANTENNA, x, y, -1)];
+}
+
+export function patternAntennaTips(): { cx: number; cy: number }[] {
+  const { x, y } = PATTERN_ORIGIN;
+  const tip = ANTENNA[3];
+  return [
+    { cx: x + tip[0], cy: y + tip[1] },
+    { cx: x - tip[0], cy: y + tip[1] },
   ];
 }
 

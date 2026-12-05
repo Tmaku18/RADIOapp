@@ -233,6 +233,30 @@ class _ButterflyHeroSceneState extends State<ButterflyHeroScene> {
     final body = three.Mesh(bodyGeometry, _bodyMaterial);
     root.add(body);
 
+    for (final side in [1.0, -1.0]) {
+      final pts = NetworxButterflyMark.antenna;
+      const scale = NetworxButterflyMark.heroScale;
+      final curve = three.CubicBezierCurve3(
+        three.Vector3(side * pts[0].dx * scale, -pts[0].dy * scale, 0),
+        three.Vector3(side * pts[1].dx * scale, -pts[1].dy * scale, 0),
+        three.Vector3(side * pts[2].dx * scale, -pts[2].dy * scale, 0),
+        three.Vector3(side * pts[3].dx * scale, -pts[3].dy * scale, 0),
+      );
+      root.add(
+        three.Mesh(
+          three.TubeGeometry(curve, 12, 0.012, 5, false),
+          cyanArchMaterial(),
+        ),
+      );
+      final tip = pts[3];
+      final knob = three.Mesh(
+        three.SphereGeometry(0.035, 10, 10),
+        cyanArchMaterial(),
+      );
+      knob.position.setValues(side * tip.dx * scale, -tip.dy * scale, 0);
+      root.add(knob);
+    }
+
     _rightHinge = three.Group();
     _rightHinge!.add(_buildWing(1));
     root.add(_rightHinge!);

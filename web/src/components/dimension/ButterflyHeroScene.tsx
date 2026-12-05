@@ -5,6 +5,7 @@ import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Points, PointMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import {
+  ANTENNA,
   HERO_MARK_SCALE,
   LOWER_BARS,
   LOWER_SWOOSH,
@@ -163,6 +164,32 @@ function Wing({ side = 1 }: { side?: number }) {
   );
 }
 
+function Antennae({ scale }: { scale: number }) {
+  const geom = useMemo(
+    () => new THREE.TubeGeometry(curveFrom(ANTENNA, scale), 16, 0.012, 5, false),
+    [scale],
+  );
+  const tip = markToThree(ANTENNA[3], scale);
+  return (
+    <group>
+      <mesh geometry={geom}>
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh position={tip}>
+        <sphereGeometry args={[0.035, 10, 10]} />
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh geometry={geom} scale={[-1, 1, 1]}>
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh position={[-tip[0], tip[1], tip[2]]}>
+        <sphereGeometry args={[0.035, 10, 10]} />
+        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 function Butterfly({
   burstTimeRef,
   onBurst,
@@ -230,6 +257,7 @@ function Butterfly({
           toneMapped={false}
         />
       </mesh>
+      <Antennae scale={HERO_MARK_SCALE} />
       <group ref={rightHinge}>
         <Wing side={1} />
       </group>

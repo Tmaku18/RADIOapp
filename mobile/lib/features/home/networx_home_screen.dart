@@ -664,10 +664,9 @@ class _NetworxHomeScreenState extends State<NetworxHomeScreen> {
                           for (final artist in _trendingArtists)
                             TrendingArtistMarqueeCard(
                               artist: artist,
-                              onTap: () => Navigator.pushNamed(
+                              onTap: () => AppRoutes.openArtistProfile(
                                 context,
-                                AppRoutes.artistProfile,
-                                arguments: artist.id,
+                                artistId: artist.id,
                               ),
                             ),
                         ],

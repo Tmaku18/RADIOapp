@@ -138,13 +138,13 @@ class _DimensionMarqueeState extends State<DimensionMarquee>
       ),
     );
 
-    content = GestureDetector(
+    // Pause without joining the gesture arena, so a tap still reaches the
+    // artist card. The strip stops under the finger instead of sliding away.
+    content = Listener(
       behavior: HitTestBehavior.translucent,
-      onPanDown: (_) => _pause(),
-      onPanCancel: () => _resume(),
-      onPanEnd: (_) => _resume(),
-      onLongPressStart: (_) => _pause(),
-      onLongPressEnd: (_) => _resume(),
+      onPointerDown: (_) => _pause(),
+      onPointerUp: (_) => _resume(),
+      onPointerCancel: (_) => _resume(),
       child: content,
     );
 

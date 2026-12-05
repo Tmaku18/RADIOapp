@@ -23,6 +23,14 @@ class NetworxButterflyMark {
     Offset(52, 8),
   ];
 
+  /// Right antenna. Starts at the top of the body and curls up and out.
+  static const antenna = <Offset>[
+    Offset(1.5, -6),
+    Offset(7, -18),
+    Offset(13, -26),
+    Offset(18, -31),
+  ];
+
   /// x, top, height. Right wing; the painter mirrors it.
   static const upperBars = <(double, double, double)>[
     (8, -9, 10),
@@ -130,5 +138,16 @@ class NetworxButterflyMark {
       Rect.fromCenter(center: const Offset(0, 2), width: 6, height: 12),
       body,
     );
+
+    for (final side in [1.0, -1.0]) {
+      canvas.save();
+      canvas.scale(side, 1);
+      final feeler = _cubic(antenna);
+      canvas.drawPath(feeler, glow);
+      canvas.drawPath(feeler, stroke);
+      final tip = antenna.last;
+      canvas.drawCircle(tip, 1.8, body);
+      canvas.restore();
+    }
   }
 }

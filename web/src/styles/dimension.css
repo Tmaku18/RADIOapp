@@ -237,6 +237,11 @@
   animation: dim-marquee 30s linear infinite;
 }
 
+[data-dimension] .marquee:hover,
+[data-dimension] .marquee:focus-within {
+  animation-play-state: paused;
+}
+
 @keyframes dim-marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
