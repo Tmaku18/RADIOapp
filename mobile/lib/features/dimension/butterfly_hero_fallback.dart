@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/dimension_tokens.dart';
+import 'networx_butterfly_mark.dart';
 
 /// 2D butterfly hero — used when three_js / flutter_angle is unavailable.
 class ButterflyHeroFallback extends StatefulWidget {
@@ -55,29 +56,11 @@ class _ButterflyPainter extends CustomPainter {
     final cy = size.height * 0.45;
     final flap = math.sin(t * math.pi * 2 * 2.2) * 0.35 + 0.65;
 
-    final wingPaint = Paint()
-      ..color = DimensionTokens.neonCyan.withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    for (final sign in [-1.0, 1.0]) {
-      final path = Path();
-      path.moveTo(cx, cy);
-      path.quadraticBezierTo(
-        cx + sign * 40,
-        cy - 60 * flap,
-        cx + sign * 90,
-        cy - 20,
-      );
-      path.quadraticBezierTo(
-        cx + sign * 70,
-        cy + 40,
-        cx + sign * 30,
-        cy + 10,
-      );
-      path.close();
-      canvas.drawPath(path, wingPaint);
-    }
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.scale(2.6);
+    NetworxButterflyMark.paint(canvas, flap: flap, alpha: 0.92);
+    canvas.restore();
 
     final dust = Paint()
       ..color = DimensionTokens.neonCyan.withValues(alpha: 0.35);

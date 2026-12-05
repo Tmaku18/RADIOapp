@@ -4,6 +4,15 @@ import { useRef, useMemo } from 'react';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Points, PointMaterial } from '@react-three/drei';
 import * as THREE from 'three';
+import {
+  HERO_MARK_SCALE,
+  LOWER_BARS,
+  LOWER_SWOOSH,
+  UPPER_BARS,
+  UPPER_SWOOSH,
+  markToThree,
+  type MarkPoint,
+} from './networx-butterfly-mark';
 
 const CYAN = '#00F0FF';
 const CYAN_DEEP = '#22D3EE';
@@ -41,55 +50,48 @@ function makeNoteTexture(char: string) {
 
 type BarDef = {
   x: number;
-  row: number;
+  top: number;
   baseH: number;
   phase: number;
 };
+
+function curveFrom(pts: readonly MarkPoint[], scale: number) {
+  const [a, b, c, d] = pts.map((p) => markToThree(p, scale));
+  return new THREE.CubicBezierCurve3(
+    new THREE.Vector3(...a),
+    new THREE.Vector3(...b),
+    new THREE.Vector3(...c),
+    new THREE.Vector3(...d),
+  );
+}
+
+function barsFrom(
+  table: readonly (readonly [number, number, number])[],
+  scale: number,
+  phaseOffset: number,
+): BarDef[] {
+  return table.map(([x, top, h], i) => {
+    const [tx, ty] = markToThree([x, top], scale);
+    return { x: tx, top: ty, baseH: h * scale, phase: i * 0.45 + phaseOffset };
+  });
+}
 
 function Wing({ side = 1 }: { side?: number }) {
   const barsRef = useRef<(THREE.Mesh | null)[]>([]);
   const archRef = useRef<THREE.Group>(null);
 
-  const bars = useMemo<BarDef[]>(() => {
-    const arr: BarDef[] = [];
-    const cols = 14;
-    for (let i = 0; i < cols; i++) {
-      const t = i / (cols - 1);
-      const x = THREE.MathUtils.lerp(0.15, 1.85, t) * side;
-      const env = Math.sin(t * Math.PI);
-      arr.push({
-        x,
-        row: 1,
-        baseH: 0.18 + env * 0.95,
-        phase: i * 0.31 + (side > 0 ? 0 : 1.7),
-      });
-      arr.push({
-        x,
-        row: -1,
-        baseH: 0.16 + env * 0.6,
-        phase: i * 0.37 + (side > 0 ? 0.8 : 2.4),
-      });
-    }
-    return arr;
-  }, [side]);
+  const bars = useMemo<BarDef[]>(
+    () => [
+      ...barsFrom(UPPER_BARS, HERO_MARK_SCALE, side > 0 ? 0 : 1.7),
+      ...barsFrom(LOWER_BARS, HERO_MARK_SCALE, side > 0 ? 0.8 : 2.4),
+    ],
+    [side],
+  );
 
   const archGeom = useMemo(() => {
-    const w = 2.0;
-    const topCurve = new THREE.CubicBezierCurve3(
-      new THREE.Vector3(0, 0.12, 0),
-      new THREE.Vector3(0.6, 1.25, 0),
-      new THREE.Vector3(w * 0.9, 0.9, 0),
-      new THREE.Vector3(w, 0.0, 0),
-    );
-    const botCurve = new THREE.CubicBezierCurve3(
-      new THREE.Vector3(0, -0.12, 0),
-      new THREE.Vector3(0.6, -1.25, 0),
-      new THREE.Vector3(w * 0.9, -0.9, 0),
-      new THREE.Vector3(w, 0.0, 0),
-    );
     return {
-      top: new THREE.TubeGeometry(topCurve, 64, 0.06, 12, false),
-      bot: new THREE.TubeGeometry(botCurve, 64, 0.06, 12, false),
+      top: new THREE.TubeGeometry(curveFrom(UPPER_SWOOSH, HERO_MARK_SCALE), 48, 0.045, 8, false),
+      bot: new THREE.TubeGeometry(curveFrom(LOWER_SWOOSH, HERO_MARK_SCALE), 48, 0.045, 8, false),
     };
   }, []);
 
@@ -101,7 +103,7 @@ function Wing({ side = 1 }: { side?: number }) {
       const wobble = 0.6 + Math.sin(t * 6 + def.phase) * 0.4;
       const h = def.baseH * wobble;
       m.scale.y = h;
-      m.position.y = def.row * (h / 2 + 0.04);
+      m.position.y = def.top - h / 2;
       const mat = m.material as THREE.MeshStandardMaterial;
       if (mat) mat.emissiveIntensity = 1.1 + Math.sin(t * 6 + def.phase) * 0.6;
     });
@@ -123,7 +125,7 @@ function Wing({ side = 1 }: { side?: number }) {
             }}
             position={[Math.abs(def.x), 0, 0]}
           >
-            <boxGeometry args={[0.08, 1, 0.08]} />
+            <boxGeometry args={[0.05, 1, 0.05]} />
             <meshStandardMaterial
               color={CYAN_DEEP}
               emissive={CYAN}
@@ -218,7 +220,7 @@ function Butterfly({
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <mesh ref={body}>
-        <capsuleGeometry args={[0.05, 1.4, 8, 16]} />
+        <capsuleGeometry args={[0.045, 0.28, 6, 12]} />
         <meshStandardMaterial
           color="#A6FBFF"
           emissive={CYAN}
@@ -227,10 +229,6 @@ function Butterfly({
           metalness={0.6}
           toneMapped={false}
         />
-      </mesh>
-      <mesh position={[0, 0.78, 0]}>
-        <sphereGeometry args={[0.07, 16, 16]} />
-        <meshStandardMaterial color="#A6FBFF" emissive={CYAN} emissiveIntensity={1.8} toneMapped={false} />
       </mesh>
       <group ref={rightHinge}>
         <Wing side={1} />

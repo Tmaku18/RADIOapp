@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/dimension_tokens.dart';
+import '../../dimension/networx_butterfly_mark.dart';
 
 /// Deep-space swarm of NETWORX brand butterflies — used when a song has no
 /// uploaded cover art (full-bleed player background + album placeholder).
@@ -223,122 +224,13 @@ class _ButterflySwarmPainter extends CustomPainter {
       canvas.rotate(b.rotate + math.sin(angle) * 0.12);
       final unit = size.shortestSide * 0.085 * b.scale * breathe;
       canvas.scale(unit / 60);
-      _paintBrandButterfly(
+      NetworxButterflyMark.paint(
         canvas,
         flap: flap,
         alpha: b.alpha * intensity,
       );
       canvas.restore();
     }
-  }
-
-  /// NETWORX radio butterfly mark (wing swooshes + EQ bars + body).
-  void _paintBrandButterfly(
-    Canvas canvas, {
-    required double flap,
-    required double alpha,
-  }) {
-    final stroke = Paint()
-      ..color = _cyan.withValues(alpha: alpha)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final fill = Paint()
-      ..color = _cyan.withValues(alpha: alpha * 0.95)
-      ..style = PaintingStyle.fill;
-
-    final glow = Paint()
-      ..color = _cyan.withValues(alpha: alpha * 0.18)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-
-    // Soft glow behind mark.
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(0, 2), width: 88, height: 70),
-      glow,
-    );
-
-    // Wing outline swooshes (flap scales horizontal reach).
-    final wingReach = 48.0 * flap;
-    final paths = <Path>[
-      Path()
-        ..moveTo(0, -2)
-        ..cubicTo(-15, -17, -34, -19, -wingReach, -9),
-      Path()
-        ..moveTo(0, -2)
-        ..cubicTo(15, -17, 34, -19, wingReach, -9),
-      Path()
-        ..moveTo(0, 4)
-        ..cubicTo(-14, 16, -30, 22, -wingReach * 0.85, 16),
-      Path()
-        ..moveTo(0, 4)
-        ..cubicTo(14, 16, 30, 22, wingReach * 0.85, 16),
-    ];
-    for (final p in paths) {
-      canvas.drawPath(p, stroke);
-    }
-
-    // Antennae.
-    canvas.drawPath(
-      Path()
-        ..moveTo(-3, -26)
-        ..cubicTo(-7, -34, -11, -38, -16, -41),
-      stroke,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(3, -26)
-        ..cubicTo(7, -34, 11, -38, 16, -41),
-      stroke,
-    );
-
-    // Equalizer bars in wings (brand mark).
-    void bar(double x, double y, double h) {
-      final r = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x - 1.3, y, 2.6, h),
-        const Radius.circular(1.3),
-      );
-      canvas.drawRRect(r, fill);
-    }
-
-    // Upper left / right — taller toward center.
-    const upper = <(double, double, double)>[
-      (-36, -12, 10),
-      (-30, -16, 14),
-      (-24, -21, 19),
-      (-18, -25, 23),
-      (-12, -28, 26),
-      (12, -28, 26),
-      (18, -25, 23),
-      (24, -21, 19),
-      (30, -16, 14),
-      (36, -12, 10),
-    ];
-    for (final (x, y, h) in upper) {
-      bar(x * flap, y, h);
-    }
-
-    // Lower left / right.
-    const lower = <(double, double, double)>[
-      (-32, 4, 9),
-      (-26, 4, 13),
-      (-20, 4, 17),
-      (-14, 4, 20),
-      (14, 4, 20),
-      (20, 4, 17),
-      (26, 4, 13),
-      (32, 4, 9),
-    ];
-    for (final (x, y, h) in lower) {
-      bar(x * flap, y, h);
-    }
-
-    // Body.
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 4.8, height: 28),
-      fill,
-    );
   }
 
   @override

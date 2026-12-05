@@ -7,6 +7,14 @@ import { Suspense, useRef, useMemo, useEffect, type MutableRefObject } from 'rea
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Points, PointMaterial, useTexture } from "@react-three/drei";
 import * as THREE from "three";
+import {
+  LORE_MARK_SCALE,
+  LOWER_BARS,
+  LOWER_SWOOSH,
+  UPPER_BARS,
+  UPPER_SWOOSH,
+  markToThree,
+} from "./networx-butterfly-mark";
 
 const CYAN = "#00F0FF";
 const PINK = "#FF007F";
@@ -509,35 +517,27 @@ function ButterflyWing({ side = 1, unfoldRef }) {
   const archRef = useRef();
 
   const bars = useMemo(() => {
-    const arr = [];
-    const cols = 12;
-    for (let i = 0; i < cols; i++) {
-      const t = i / (cols - 1);
-      const x = THREE.MathUtils.lerp(0.18, 1.6, t) * side;
-      const env = Math.sin(t * Math.PI);
-      arr.push({ x, row: 1, baseH: 0.14 + env * 0.78, phase: i * 0.31 });
-      arr.push({ x, row: -1, baseH: 0.12 + env * 0.5, phase: i * 0.37 });
-    }
-    return arr;
-  }, [side]);
+    const toBar = (table, phaseOffset) =>
+      table.map(([x, top, h], i) => {
+        const [tx, ty] = markToThree([x, top], LORE_MARK_SCALE);
+        return { x: tx, top: ty, baseH: h * LORE_MARK_SCALE, phase: i * 0.45 + phaseOffset };
+      });
+    return [...toBar(UPPER_BARS, 0), ...toBar(LOWER_BARS, 0.8)];
+  }, []);
 
   const archGeom = useMemo(() => {
-    const w = 1.75;
-    const topCurve = new THREE.CubicBezierCurve3(
-      new THREE.Vector3(0, 0.1, 0),
-      new THREE.Vector3(0.55, 1.05, 0),
-      new THREE.Vector3(w * 0.9, 0.8, 0),
-      new THREE.Vector3(w, 0.0, 0)
-    );
-    const botCurve = new THREE.CubicBezierCurve3(
-      new THREE.Vector3(0, -0.1, 0),
-      new THREE.Vector3(0.55, -1.05, 0),
-      new THREE.Vector3(w * 0.9, -0.8, 0),
-      new THREE.Vector3(w, 0.0, 0)
-    );
+    const curve = (pts) => {
+      const [a, b, c, d] = pts.map((p) => markToThree(p, LORE_MARK_SCALE));
+      return new THREE.CubicBezierCurve3(
+        new THREE.Vector3(...a),
+        new THREE.Vector3(...b),
+        new THREE.Vector3(...c),
+        new THREE.Vector3(...d),
+      );
+    };
     return {
-      top: new THREE.TubeGeometry(topCurve, 64, 0.055, 12, false),
-      bot: new THREE.TubeGeometry(botCurve, 64, 0.055, 12, false),
+      top: new THREE.TubeGeometry(curve(UPPER_SWOOSH), 48, 0.04, 8, false),
+      bot: new THREE.TubeGeometry(curve(LOWER_SWOOSH), 48, 0.04, 8, false),
     };
   }, []);
 
@@ -551,7 +551,7 @@ function ButterflyWing({ side = 1, unfoldRef }) {
       const wobble = 0.6 + Math.sin(t * 6 + def.phase) * 0.4;
       const h = THREE.MathUtils.lerp(0.02, def.baseH * wobble, unfold);
       m.scale.y = h;
-      m.position.y = def.row * (h / 2 + 0.03);
+      m.position.y = def.top - h / 2;
       if (m.material) m.material.emissiveIntensity = (1.1 + Math.sin(t * 6 + def.phase) * 0.6) * unfold;
     });
     if (archRef.current) {
@@ -571,7 +571,7 @@ function ButterflyWing({ side = 1, unfoldRef }) {
             ref={(el) => (barsRef.current[i] = el)}
             position={[Math.abs(def.x), 0, 0]}
           >
-            <boxGeometry args={[0.07, 1, 0.07]} />
+            <boxGeometry args={[0.045, 1, 0.045]} />
             <meshStandardMaterial
               color="#22D3EE"
               emissive={CYAN}
@@ -650,22 +650,13 @@ function Stage3Wings({ activeRef, progressRef }) {
     <group ref={root}>
       {/* Body */}
       <mesh ref={body}>
-        <capsuleGeometry args={[0.05, 1.3, 8, 16]} />
+        <capsuleGeometry args={[0.04, 0.24, 6, 12]} />
         <meshStandardMaterial
           color="#A6FBFF"
           emissive={CYAN}
           emissiveIntensity={1.5}
           roughness={0.2}
           metalness={0.6}
-          toneMapped={false}
-        />
-      </mesh>
-      <mesh position={[0, 0.72, 0]}>
-        <sphereGeometry args={[0.07, 16, 16]} />
-        <meshStandardMaterial
-          color="#A6FBFF"
-          emissive={CYAN}
-          emissiveIntensity={1.8}
           toneMapped={false}
         />
       </mesh>

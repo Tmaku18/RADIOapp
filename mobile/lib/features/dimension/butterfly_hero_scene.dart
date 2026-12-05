@@ -6,17 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:three_js/three_js.dart' as three;
 
 import 'dimension_scene_utils.dart';
+import 'networx_butterfly_mark.dart';
 
 class _BarDef {
   _BarDef({
     required this.x,
-    required this.row,
+    required this.top,
     required this.baseH,
     required this.phase,
   });
 
   final double x;
-  final int row;
+  final double top;
   final double baseH;
   final double phase;
 }
@@ -161,30 +162,31 @@ class _ButterflyHeroSceneState extends State<ButterflyHeroScene> {
   }
 
   List<_BarDef> _buildBars(int side) {
-    const cols = 14;
+    const scale = NetworxButterflyMark.heroScale;
     final bars = <_BarDef>[];
-    for (var i = 0; i < cols; i++) {
-      final t = i / (cols - 1);
-      final x = lerp(0.15, 1.85, t) * side;
-      final env = math.sin(t * math.pi);
-      bars.add(
-        _BarDef(
-          x: x,
-          row: 1,
-          baseH: 0.18 + env * 0.95,
-          phase: i * 0.31 + (side > 0 ? 0 : 1.7),
-        ),
-      );
-      bars.add(
-        _BarDef(
-          x: x,
-          row: -1,
-          baseH: 0.16 + env * 0.6,
-          phase: i * 0.37 + (side > 0 ? 0.8 : 2.4),
-        ),
-      );
+    void add(List<(double, double, double)> table, double phaseOffset) {
+      for (var i = 0; i < table.length; i++) {
+        final (x, top, h) = table[i];
+        bars.add(
+          _BarDef(
+            x: x * scale * side,
+            top: -top * scale,
+            baseH: h * scale,
+            phase: i * 0.45 + phaseOffset,
+          ),
+        );
+      }
     }
+
+    add(NetworxButterflyMark.upperBars, side > 0 ? 0 : 1.7);
+    add(NetworxButterflyMark.lowerBars, side > 0 ? 0.8 : 2.4);
     return bars;
+  }
+
+  three.CubicBezierCurve3 _markCurve(List<Offset> pts) {
+    const scale = NetworxButterflyMark.heroScale;
+    three.Vector3 v(Offset p) => three.Vector3(p.dx * scale, -p.dy * scale, 0);
+    return three.CubicBezierCurve3(v(pts[0]), v(pts[1]), v(pts[2]), v(pts[3]));
   }
 
   three.Group _buildWing(int side) {
@@ -193,7 +195,7 @@ class _ButterflyHeroSceneState extends State<ButterflyHeroScene> {
 
     final barGroup = three.Group();
     for (final def in _buildBars(side)) {
-      final geometry = three.BoxGeometry(0.08, 1, 0.08);
+      final geometry = three.BoxGeometry(0.05, 1, 0.05);
       final material = cyanBarMaterial();
       final mesh = three.Mesh(geometry, material);
       mesh.position.setValues(def.x.abs(), 0, 0);
@@ -202,22 +204,12 @@ class _ButterflyHeroSceneState extends State<ButterflyHeroScene> {
     }
     wing.add(barGroup);
 
-    final topCurve = three.CubicBezierCurve3(
-      three.Vector3(0, 0.12, 0),
-      three.Vector3(0.6, 1.25, 0),
-      three.Vector3(2.0 * 0.9, 0.9, 0),
-      three.Vector3(2.0, 0.0, 0),
-    );
-    final botCurve = three.CubicBezierCurve3(
-      three.Vector3(0, -0.12, 0),
-      three.Vector3(0.6, -1.25, 0),
-      three.Vector3(2.0 * 0.9, -0.9, 0),
-      three.Vector3(2.0, 0.0, 0),
-    );
-
     final archGroup = three.Group();
-    for (final curve in [topCurve, botCurve]) {
-      final geometry = three.TubeGeometry(curve, 24, 0.06, 8, false);
+    for (final curve in [
+      _markCurve(NetworxButterflyMark.upperSwoosh),
+      _markCurve(NetworxButterflyMark.lowerSwoosh),
+    ]) {
+      final geometry = three.TubeGeometry(curve, 24, 0.045, 8, false);
       final material = cyanArchMaterial();
       _archMaterials.add(material);
       archGroup.add(three.Mesh(geometry, material));
@@ -232,20 +224,14 @@ class _ButterflyHeroSceneState extends State<ButterflyHeroScene> {
     _root = root;
 
     final bodyGeometry = three.CapsuleGeometry(
-      radius: 0.05,
-      length: 1.4,
-      capSegments: 8,
-      radialSegments: 16,
+      radius: 0.045,
+      length: 0.28,
+      capSegments: 6,
+      radialSegments: 12,
     );
     _bodyMaterial = cyanArchMaterial(opacity: 1);
     final body = three.Mesh(bodyGeometry, _bodyMaterial);
     root.add(body);
-
-    final headGeometry = three.SphereGeometry(0.07, 16, 16);
-    final headMaterial = cyanArchMaterial(opacity: 1);
-    final head = three.Mesh(headGeometry, headMaterial);
-    head.position.setValues(0, 0.78, 0);
-    root.add(head);
 
     _rightHinge = three.Group();
     _rightHinge!.add(_buildWing(1));
@@ -456,7 +442,7 @@ class _ButterflyHeroSceneState extends State<ButterflyHeroScene> {
       final wobble = 0.6 + math.sin(t * 6 + bar.def.phase) * 0.4;
       final h = bar.def.baseH * wobble;
       bar.mesh.scale.y = h;
-      bar.mesh.position.y = bar.def.row * (h / 2 + 0.04);
+      bar.mesh.position.y = bar.def.top - h / 2;
       final mat = bar.mesh.material as three.MeshBasicMaterial?;
       if (mat != null) {
         mat.opacity =
