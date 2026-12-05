@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/services/app_tutorial_service.dart';
-
-/// Short first-run tips. The long tour stays available from Settings.
+/// Optional first-run dialog. Home does not open this, and it must not mark
+/// the app tour complete — the role tour is the first-run walkthrough.
 class CoachTips {
   static const _key = 'coach_tips_home_v2';
 
@@ -30,6 +29,5 @@ class CoachTips {
       ),
     );
     await prefs.setBool(_key, true);
-    await AppTutorialService.instance.markCompleted();
   }
 }

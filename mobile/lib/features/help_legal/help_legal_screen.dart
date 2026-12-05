@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/auth/auth_service.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/utils/mobile_store.dart';
 import '../../core/services/app_tutorial_service.dart';
@@ -47,8 +49,12 @@ class HelpLegalScreen extends StatelessWidget {
               subtitle:
                   'Walk through Radio, Pro-Radio, Discover, Nearby, and more',
               onTap: () async {
+                final auth = Provider.of<AuthService>(context, listen: false);
+                final profile = await auth.getUserProfile();
+                final userId = profile?.id ?? '';
+                if (!context.mounted) return;
                 Navigator.of(context).popUntil((route) => route.isFirst);
-                await AppTutorialService.instance.reset();
+                await AppTutorialService.instance.reset(userId);
                 AppTutorialService.instance.requestReplay();
               },
             ),
@@ -180,10 +186,10 @@ class HelpLegalScreen extends StatelessWidget {
       subtitle: Text(
         subtitle,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: destructive
-                  ? scheme.error.withValues(alpha: 0.8)
-                  : scheme.onSurfaceVariant,
-            ),
+          color: destructive
+              ? scheme.error.withValues(alpha: 0.8)
+              : scheme.onSurfaceVariant,
+        ),
       ),
       trailing: Icon(Icons.chevron_right, color: color),
       onTap: onTap,

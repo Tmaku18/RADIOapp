@@ -23,7 +23,6 @@ import '../core/services/app_presence.dart';
 import '../core/services/location_permission_service.dart';
 import '../core/services/app_tutorial_service.dart';
 import '../features/tutorial/app_tutorial.dart';
-import '../features/home/coach_tips.dart';
 import 'dimension/dimension_radio_bar.dart';
 import 'dimension/cyber_backdrop.dart';
 import 'dimension/dimension_nav_drawer.dart';
@@ -212,40 +211,44 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (!mounted) return;
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
-    if (!mounted) return;
-    await CoachTips.showOnce(context);
-    if (!mounted) return;
     await _startAppTutorial(force: false);
   }
 
   Future<void> _startAppTutorial({required bool force}) async {
     if (!mounted || _tutorialInFlight || AppTutorial.isShowing) return;
-    if (!force) {
-      final done = await AppTutorialService.instance.hasCompleted();
-      if (done) return;
-    }
-    // Ensure we have a role for the correct tour track.
     if (_user == null) {
       await _loadUserProfile();
     }
     if (!mounted) return;
-    final role = _user?.role;
+    final user = _user;
+    if (user == null) return;
+    final name = user.displayName?.trim() ?? '';
+    final userId = user.id;
+    // Signup and phone check finish before Home is shown. Wait until the
+    // real profile is loaded so the tour matches their name and roles.
+    // A timeout fallback uses the Firebase id and a listener role.
+    if (name.isEmpty || userId.isEmpty || userId == user.firebaseUid) return;
+    if (!force) {
+      final done = await AppTutorialService.instance.hasCompleted(userId);
+      if (done || !mounted) return;
+    }
+    final role = user.role;
     final canUpload = hasArtistCapability(role);
-    final proNetworxTab = canUpload ? 4 : null;
     final voteTab = canUpload ? null : 4;
 
     _tutorialInFlight = true;
     try {
       await AppTutorial.show(
         context,
+        userId: userId,
         role: role,
+        userRoles: user.userRoles,
         selectTab: _selectTab,
         openRoute: (route, [arguments]) async {
           if (!mounted) return;
           await Navigator.of(context).pushNamed(route, arguments: arguments);
         },
         popToHome: _popToHomeShell,
-        proNetworxTabIndex: proNetworxTab,
         voteTabIndex: voteTab,
       );
     } finally {
@@ -390,23 +393,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               TickerMode(
                 enabled: safeIndex == 0 && !_sheetCovers,
                 child: aboveBar(
-                NetworxHomeScreen(
-                  onOpenNavDrawer: _openNavDrawer,
-                  onOpenRadio: () => _selectTab(_tabRadio),
-                  onOpenFeed: () => _selectTab(_tabFeed),
-                  onOpenDiscover: () => _selectTab(_tabDiscover),
-                  onOpenVote: voteTab != null
-                      ? () => _selectTab(voteTab)
-                      : () =>
-                            Navigator.pushNamed(context, AppRoutes.competition),
-                  onOpenProNetworx: proNetworxTab != null
-                      ? () => _selectTab(proNetworxTab)
-                      : () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.proNetworxShell,
-                        ),
+                  NetworxHomeScreen(
+                    onOpenNavDrawer: _openNavDrawer,
+                    onOpenRadio: () => _selectTab(_tabRadio),
+                    onOpenFeed: () => _selectTab(_tabFeed),
+                    onOpenDiscover: () => _selectTab(_tabDiscover),
+                    onOpenVote: voteTab != null
+                        ? () => _selectTab(voteTab)
+                        : () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.competition,
+                          ),
+                    onOpenProNetworx: proNetworxTab != null
+                        ? () => _selectTab(proNetworxTab)
+                        : () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.proNetworxShell,
+                          ),
+                  ),
                 ),
-              ),
               ),
               // Radio is the sheet above this stack, so this slot stays empty
               // and there is only one PlayerScreen.

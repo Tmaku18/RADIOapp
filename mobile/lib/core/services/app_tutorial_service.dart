@@ -10,7 +10,10 @@ class AppTutorialService {
 
   /// Bump the suffix when tour copy/steps change so returning users see the
   /// updated walkthrough once (Settings → Help → App tour still replays anytime).
-  static const _completedKey = 'app_tutorial_completed_v7';
+  /// Keyed by account so a second person on this phone still gets their own tour.
+  static const _completedPrefix = 'app_tutorial_completed_v8_';
+
+  static String _key(String userId) => '$_completedPrefix$userId';
 
   /// Bumped from Settings so [HomeScreen] can present the tour.
   final ValueNotifier<int> requestShow = ValueNotifier<int>(0);
@@ -18,19 +21,22 @@ class AppTutorialService {
   /// Creator roles get the artist tour; everyone else gets the listener tour.
   bool isCreatorRole(String? role) => hasArtistCapability(role);
 
-  Future<bool> hasCompleted() async {
+  Future<bool> hasCompleted(String userId) async {
+    if (userId.isEmpty) return false;
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_completedKey) ?? false;
+    return prefs.getBool(_key(userId)) ?? false;
   }
 
-  Future<void> markCompleted() async {
+  Future<void> markCompleted(String userId) async {
+    if (userId.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_completedKey, true);
+    await prefs.setBool(_key(userId), true);
   }
 
-  Future<void> reset() async {
+  Future<void> reset(String userId) async {
+    if (userId.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_completedKey, false);
+    await prefs.setBool(_key(userId), false);
   }
 
   /// Ask Home to show the tour (Settings → Help → App tour).
