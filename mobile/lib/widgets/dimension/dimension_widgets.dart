@@ -16,4 +16,5 @@ export 'glitch_text.dart';
 export 'live_dot.dart';
 export 'neon_line.dart';
 export 'section_label.dart';
+export 'trending_artist_marquee_card.dart';
 export 'vbar_visualizer.dart';

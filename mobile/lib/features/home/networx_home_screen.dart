@@ -11,6 +11,7 @@ import '../../core/models/user.dart' as app_user;
 import '../../core/navigation/app_routes.dart';
 import '../../core/services/analytics_service.dart';
 import '../../core/services/invite_service.dart';
+import '../../core/services/songs_service.dart';
 import '../../core/theme/dimension_tokens.dart';
 import '../../widgets/dimension/dimension_widgets.dart';
 import '../../widgets/notifications_bell_button.dart';
@@ -45,6 +46,8 @@ class _NetworxHomeScreenState extends State<NetworxHomeScreen> {
       'networx:home:personal_stats:v1:$uid';
 
   final AnalyticsService _analytics = AnalyticsService();
+  final SongsService _songs = SongsService();
+  List<TrendingArtist> _trendingArtists = const [];
   bool _hasPlatformStats = false;
   bool _loadingPlatform = true;
   bool _showPersonal = false;
@@ -184,7 +187,16 @@ class _NetworxHomeScreenState extends State<NetworxHomeScreen> {
     await Future.wait([
       _loadPlatformStats(),
       _loadPersonalStats(auth, uid),
+      _loadTrendingArtists(),
     ]);
+  }
+
+  Future<void> _loadTrendingArtists() async {
+    try {
+      final data = await _songs.getPublicTrending();
+      if (!mounted || data == null) return;
+      setState(() => _trendingArtists = data.artists);
+    } catch (_) {}
   }
 
   Future<void> _loadPlatformStats() async {
@@ -615,9 +627,6 @@ class _NetworxHomeScreenState extends State<NetworxHomeScreen> {
                     32,
                   ),
                   children: [
-                    // A large greeting in place of the card-in-a-card hero: an
-                    // eyebrow label, a two-tone slogan, a subtitle and a marketing
-                    // banner all stacked inside a bordered panel.
                     Text(
                       _greeting(),
                       style: const TextStyle(
@@ -642,8 +651,29 @@ class _NetworxHomeScreenState extends State<NetworxHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const _WelcomeBanner(),
-                    const SizedBox(height: 20),
+                    if (_trendingArtists.isNotEmpty) ...[
+                      const DimensionSectionHeader(
+                        title: 'Trending artists',
+                        color: Colors.white,
+                        padding: EdgeInsets.only(bottom: 10),
+                      ),
+                      DimensionMarquee(
+                        height: 88,
+                        gap: 20,
+                        children: [
+                          for (final artist in _trendingArtists)
+                            TrendingArtistMarqueeCard(
+                              artist: artist,
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                AppRoutes.artistProfile,
+                                arguments: artist.id,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                    ],
                     if (_loadingPlatform && !_hasPlatformStats && !_showPersonal)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
@@ -789,40 +819,6 @@ class _HomeAction {
   final String title;
   final String desc;
   final VoidCallback onTap;
-}
-
-/// The "Welcome to the Networx" cast illustration.
-///
-/// 3:2 matches the artwork exactly, so `cover` fills the card without
-/// cropping anyone out or letterboxing the sides.
-class _WelcomeBanner extends StatelessWidget {
-  const _WelcomeBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    DimensionTokens.watch(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(DimensionTokens.cardRadius),
-      child: AspectRatio(
-        aspectRatio: 3 / 2,
-        child: Image.asset(
-          'assets/images/branding/welcome-to-the-networx.png',
-          fit: BoxFit.cover,
-          cacheWidth: 960,
-          errorBuilder: (_, _, _) => ColoredBox(
-            color: DimensionTokens.bgSurface,
-            child: Center(
-              child: Icon(
-                Icons.music_note,
-                color: DimensionTokens.textMuted,
-                size: 40,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _Stat extends StatelessWidget {

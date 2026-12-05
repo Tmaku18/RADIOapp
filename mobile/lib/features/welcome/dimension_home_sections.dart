@@ -245,7 +245,7 @@ class _DimensionHomeSectionsState extends State<DimensionHomeSections> {
                       gap: 20,
                       children: trending.artists
                         .map(
-                          (a) => _TrendingArtistMarqueeCard(
+                          (a) => TrendingArtistMarqueeCard(
                             artist: a,
                             onTap: () => Navigator.of(context).pushNamed(
                               AppRoutes.artistProfile,
@@ -537,90 +537,6 @@ class _LiveStatCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Web marquee artist pill — glass card with avatar + stats.
-class _TrendingArtistMarqueeCard extends StatelessWidget {
-  const _TrendingArtistMarqueeCard({
-    required this.artist,
-    required this.onTap,
-  });
-
-  final TrendingArtist artist;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final listens = resolveListens({
-      'listens': artist.listens,
-      'earsReached': artist.earsReached,
-      'playCount': artist.playCount,
-    });
-
-    return SizedBox(
-      width: 224,
-      child: GlassCard(
-        padding: const EdgeInsets.all(16),
-        onTap: onTap,
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: DimensionTokens.textPrimary.withValues(alpha: 0.1),
-                ),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    DimensionTokens.cyan300.withValues(alpha: 0.2),
-                    DimensionTokens.pink400.withValues(alpha: 0.2),
-                  ],
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: artist.avatarUrl != null
-                  ? CachedNetworkImage(
-                      imageUrl: artist.avatarUrl!,
-                      fit: BoxFit.cover,
-                    )
-                  : Center(
-                      child: Text(
-                        artist.displayName.isNotEmpty
-                            ? artist.displayName[0].toUpperCase()
-                            : '?',
-                        style: DimensionTypography.cardTitle(fontSize: 18),
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    artist.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DimensionTypography.cardTitle(fontSize: 14),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '🎧 ${formatMetricCount(listens)} · ♥ ${formatMetricCount(artist.likeCount)}',
-                    style: DimensionTypography.monoCaps(fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
