@@ -120,7 +120,7 @@ class AppTutorial {
       body:
           'Want on-demand listening? Open Pro-Radio for full tracks, personal '
           'playlists, and your own queue.\n\n'
-          'Pricing: Pro-Radio alone is \$1.99 first month, then \$4.99/mo. '
+          'Pricing: Pro-Radio alone is first month free, then \$4.99/mo. '
           'Need Pro-Networx too? Get the Pro Bundle for \$12.99/mo '
           '(both Pros — save vs paying \$14.98 separately).',
       nav: TutorialNavTarget.proRadio,
@@ -175,7 +175,7 @@ class AppTutorial {
           'to open their profile. Offering your own '
           'services needs a creator account — upgrade when you’re ready, then '
           'finish your Pro profile.\n\n'
-          'Pro-Networx alone is \$4.99 first month, then \$9.99/mo. '
+          'Pro-Networx alone is first month free, then \$9.99/mo. '
           'Pro Bundle is \$12.99/mo for Pro-Radio + Pro-Networx together.',
       nav: TutorialNavTarget.proNetworx,
     ),
@@ -225,7 +225,7 @@ class AppTutorial {
       body:
           'Listeners use Pro-Radio for on-demand play of songs you’ve opted in. '
           'Opt your tracks into Pro-Radio on upload or song settings.\n\n'
-          'Listener pricing: \$4.99/mo (\$1.99 first month), or Pro Bundle '
+          'Listener pricing: \$4.99/mo (first month free), or Pro Bundle '
           '\$12.99/mo for Pro-Radio + Pro-Networx.',
       nav: TutorialNavTarget.proRadio,
     ),
@@ -335,7 +335,7 @@ class AppTutorial {
           'Open Pro-Networx and tap someone’s card to open their profile. Finish '
           'yours — headline, skills, and '
           'availability — so you show in Explore and can offer services.\n\n'
-          'Subscriptions: Pro-Networx \$9.99/mo (\$4.99 intro), or Pro Bundle '
+          'Subscriptions: Pro-Networx \$9.99/mo (first month free), or Pro Bundle '
           '\$12.99/mo for Pro-Radio + Pro-Networx (save vs \$14.98 for both).',
       nav: TutorialNavTarget.proNetworx,
     ),
