@@ -22,7 +22,7 @@ const int _kAdminDiscoverMaxSeconds = 15;
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key, this.initialTab = 0});
 
-  /// 0 Overview, 1 Songs, then the remaining admin tabs.
+  /// 0 Overview, 1 Online, 2 Songs, then the remaining admin tabs.
   final int initialTab;
 
   @override
@@ -76,6 +76,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   final TextEditingController _songSearchCtrl = TextEditingController();
   final TextEditingController _userSearchCtrl = TextEditingController();
+  final TextEditingController _onlineSearchCtrl = TextEditingController();
+  /// `all` or a role such as `artist`.
+  String _onlineRoleFilter = 'all';
   Timer? _songSearchDebounce;
   Timer? _userSearchDebounce;
   final TextEditingController _queueDraftCtrl = TextEditingController();
@@ -113,6 +116,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _previewPlayer.dispose();
     _songSearchCtrl.dispose();
     _userSearchCtrl.dispose();
+    _onlineSearchCtrl.dispose();
     _queueDraftCtrl.dispose();
     _fallbackTitleCtrl.dispose();
     _fallbackArtistCtrl.dispose();
@@ -1168,7 +1172,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       );
     }
 
-    final tabCount = 7;
+    final tabCount = 8;
     final initialTab = widget.initialTab.clamp(0, tabCount - 1);
     return DefaultTabController(
       length: tabCount,
@@ -1191,6 +1195,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               isScrollable: true,
               tabs: [
                 Tab(text: 'Overview'),
+                Tab(text: 'Online'),
                 Tab(text: 'Songs'),
                 Tab(text: 'Queue'),
                 Tab(text: 'Users'),
@@ -1211,6 +1216,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: TabBarView(
                 children: [
                   _buildOverviewTab(),
+                  _buildOnlineTab(),
                   _buildSongsTab(),
                   _buildQueueTab(),
                   _buildUsersTab(),

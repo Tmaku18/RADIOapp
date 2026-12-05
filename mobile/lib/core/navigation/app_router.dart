@@ -267,7 +267,7 @@ class AppRouter {
             (args['tab'] == 'songs' || args['tab'] == 1);
         return _route(
           RequireAdmin(
-            child: AdminDashboardScreen(initialTab: songsTab ? 1 : 0),
+            child: AdminDashboardScreen(initialTab: songsTab ? 2 : 0),
           ),
           settings,
         );

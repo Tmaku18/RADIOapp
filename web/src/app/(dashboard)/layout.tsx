@@ -109,6 +109,7 @@ const adminSubNavigation: {
   href: string;
   icon?: LucideIcon;
 }[] = [
+  { name: 'Online', href: '/admin/online' },
   { name: 'Songs', href: '/admin/songs' },
   { name: 'Lyrics', href: '/admin/lyrics' },
   { name: 'Users', href: '/admin/users' },

@@ -113,7 +113,7 @@ export default function AdminUserProfilePage() {
                 {userInitial}
               </AvatarFallback>
             </Avatar>
-            <div>
+            <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-semibold text-foreground">
                 {user.display_name || 'No name'}
               </h1>
@@ -125,6 +125,14 @@ export default function AdminUserProfilePage() {
                 <span className="text-sm text-muted-foreground">
                   Joined {new Date(user.created_at).toLocaleDateString()}
                 </span>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <Button size="sm" variant="secondary" asChild>
+                  <Link href={`/artist/${user.id}`}>Public profile</Link>
+                </Button>
+                <Button size="sm" asChild>
+                  <Link href={`/messages?with=${encodeURIComponent(user.id)}`}>Message</Link>
+                </Button>
               </div>
             </div>
           </div>

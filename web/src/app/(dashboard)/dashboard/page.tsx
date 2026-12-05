@@ -96,6 +96,7 @@ const ROLE_HOME: Record<
     subtitle: 'Manage songs, users, feed, and platform settings.',
     actions: [
       { href: '/admin', icon: '⚙️', title: 'Admin Overview', desc: 'Platform stats and quick actions.' },
+      { href: '/admin/online', icon: '🟢', title: 'Online now', desc: 'See who is in the app, open their profile, and message them.' },
       { href: '/artist/stats', icon: '📈', title: 'Analytics', desc: 'Track ears reached, listens, and growth.' },
       { href: '/admin/songs', icon: '🎶', title: 'Songs', desc: 'Review and moderate submissions.' },
       { href: '/admin/users', icon: '👥', title: 'Users', desc: 'Manage gems and prospectors.' },

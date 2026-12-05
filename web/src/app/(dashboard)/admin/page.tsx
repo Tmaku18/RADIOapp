@@ -14,6 +14,7 @@ interface OnlineUser {
   id: string;
   displayName: string | null;
   username: string | null;
+  role: string | null;
   screen: string;
   platform: string;
 }
@@ -34,13 +35,6 @@ interface Analytics {
   pendingSongs: number;
   approvedSongs: number;
   totalLikes: number;
-}
-
-function platformLabel(platform: string): string {
-  if (platform === 'ios') return 'iPhone';
-  if (platform === 'android') return 'Android';
-  if (platform === 'web') return 'Web';
-  return 'App';
 }
 
 export default function AdminDashboardPage() {
@@ -245,39 +239,17 @@ export default function AdminDashboardPage() {
       </div>
 
       <Card>
-        <CardContent className="pt-6">
-          <h2 className="text-lg font-semibold text-foreground mb-1">Online now</h2>
-          <p className="text-2xl font-bold text-foreground">
-            {(online?.online ?? 0).toLocaleString()}
-          </p>
-          <p className="text-sm text-muted-foreground mb-4">
-            People in the app in the last minute and a half
-          </p>
-          {online && online.places.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-4">
-              {online.places.map((place) => (
-                <Badge key={place.screen} variant="secondary">
-                  {place.screen} · {place.count}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {online && online.users.length > 0 && (
-            <ul className="space-y-2">
-              {online.users.slice(0, 12).map((person) => (
-                <li key={person.id} className="text-sm text-foreground">
-                  <span className="font-medium">
-                    {person.displayName || person.username || 'Someone'}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {' '}
-                    · {person.screen} · {platformLabel(person.platform)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
+        <Link href="/admin/online">
+          <CardContent className="pt-6 hover:bg-muted/50 transition-colors">
+            <h2 className="text-lg font-semibold text-foreground mb-1">Online now</h2>
+            <p className="text-2xl font-bold text-foreground">
+              {(online?.online ?? 0).toLocaleString()}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              People in the app in the last minute and a half. Open the Online tab to search, filter, and message them.
+            </p>
+          </CardContent>
+        </Link>
       </Card>
 
       <Card>

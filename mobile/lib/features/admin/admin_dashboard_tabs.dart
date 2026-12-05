@@ -19,7 +19,7 @@ extension AdminDashboardTabs on _AdminDashboardScreenState {
           ],
         ),
         const SizedBox(height: 12),
-        _buildOnlineCard(),
+        _buildOnlineSummary(),
         const SizedBox(height: 12),
         Card(
           child: ListTile(
@@ -64,62 +64,164 @@ extension AdminDashboardTabs on _AdminDashboardScreenState {
     );
   }
 
-  Widget _buildOnlineCard() {
+  Widget _buildOnlineSummary() {
     final count = (_online['online'] as num?)?.toInt() ?? 0;
-    final places = (_online['places'] as List?) ?? const [];
-    final users = (_online['users'] as List?) ?? const [];
-    final shown = users.take(12).toList();
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Online now',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              count == 1 ? '1 person in the app' : '$count people in the app',
-            ),
-            if (places.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final place in places)
-                    if (place is Map)
-                      Chip(
-                        label: Text(
-                          '${place['screen'] ?? 'In the app'} · ${place['count'] ?? 0}',
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                ],
-              ),
-            ],
-            if (shown.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              for (final person in shown)
-                if (person is Map)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text(
-                      (person['displayName'] ?? person['username'] ?? 'Someone')
-                          .toString(),
+      child: ListTile(
+        leading: const Icon(Icons.circle, color: Colors.greenAccent, size: 14),
+        title: const Text('Online now'),
+        subtitle: Text(
+          count == 1 ? '1 person in the app' : '$count people in the app',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => DefaultTabController.of(context).animateTo(1),
+      ),
+    );
+  }
+
+  Widget _buildOnlineTab() {
+    const roles = [
+      'all',
+      'listener',
+      'artist',
+      'admin',
+      'dj',
+      'musician',
+      'service_provider',
+    ];
+    final query = _onlineSearchCtrl.text.trim().toLowerCase();
+    final users = (_online['users'] as List?) ?? const [];
+    final places = (_online['places'] as List?) ?? const [];
+    final count = (_online['online'] as num?)?.toInt() ?? 0;
+    final shown = <Map>[];
+    for (final person in users) {
+      if (person is! Map) continue;
+      final role = (person['role'] ?? '').toString();
+      if (_onlineRoleFilter != 'all' && role != _onlineRoleFilter) continue;
+      if (query.isNotEmpty) {
+        final haystack = [
+          person['displayName'],
+          person['username'],
+          person['screen'],
+          role,
+        ].join(' ').toLowerCase();
+        if (!haystack.contains(query)) continue;
+      }
+      shown.add(person);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Text(
+          count == 1
+              ? '1 person in the app in the last minute and a half'
+              : '$count people in the app in the last minute and a half',
+        ),
+        if (places.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final place in places)
+                if (place is Map)
+                  Chip(
+                    label: Text(
+                      '${place['screen'] ?? 'In the app'} · ${place['count'] ?? 0}',
                     ),
-                    subtitle: Text(
-                      '${person['screen'] ?? 'In the app'} · ${_platformLabel(person['platform'])}',
-                    ),
+                    visualDensity: VisualDensity.compact,
                   ),
             ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(
+          controller: _onlineSearchCtrl,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Search name or username',
+            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.search),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final role in roles)
+              ChoiceChip(
+                label: Text(_accountTypeLabel(role)),
+                selected: _onlineRoleFilter == role,
+                onSelected: (_) => setState(() => _onlineRoleFilter = role),
+              ),
           ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          shown.isEmpty ? 'No one matches that filter.' : '${shown.length} showing',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.65)),
+        ),
+        const SizedBox(height: 8),
+        for (final person in shown) _onlinePersonTile(person),
+      ],
+    );
+  }
+
+  Widget _onlinePersonTile(Map person) {
+    final id = (person['id'] ?? '').toString();
+    final name = (person['displayName'] ?? person['username'] ?? 'Someone').toString();
+    final role = _accountTypeLabel((person['role'] ?? '').toString());
+    return Card(
+      child: ListTile(
+        title: Text(name),
+        subtitle: Text(
+          '$role · ${person['screen'] ?? 'In the app'} · ${_platformLabel(person['platform'])}',
+        ),
+        onTap: id.isEmpty
+            ? null
+            : () => AppRoutes.openArtistProfile(context, artistId: id),
+        trailing: IconButton(
+          tooltip: 'Message',
+          icon: const Icon(Icons.mail_outline),
+          onPressed: id.isEmpty
+              ? null
+              : () => Navigator.pushNamed(
+                    context,
+                    AppRoutes.thread,
+                    arguments: {
+                      'myUserId': '',
+                      'otherUserId': id,
+                      'otherDisplayName': name,
+                    },
+                  ),
         ),
       ),
     );
+  }
+
+  String _accountTypeLabel(String role) {
+    switch (role) {
+      case 'all':
+        return 'All';
+      case 'listener':
+        return 'Listener';
+      case 'artist':
+        return 'Artist';
+      case 'admin':
+        return 'Admin';
+      case 'dj':
+        return 'DJ';
+      case 'musician':
+        return 'Musician';
+      case 'service_provider':
+        return 'Service provider';
+      case '':
+        return 'Account';
+      default:
+        return role[0].toUpperCase() + role.substring(1);
+    }
   }
 
   String _platformLabel(Object? platform) {
