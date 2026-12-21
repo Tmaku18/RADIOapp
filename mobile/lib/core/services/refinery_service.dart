@@ -85,7 +85,7 @@ class RefineryReviewForm {
         'songId': songJson['id'] ?? songJson['songId'],
       }),
       customQuestions: custom,
-      reviewRewardCents: _toInt(json['reviewRewardCents'], 10),
+      reviewRewardCents: _toInt(json['reviewRewardCents'], 25),
     );
   }
 }
@@ -358,10 +358,11 @@ class RefineryReviewerStatus {
 
 /// Shared Refinery program copy / pricing (kept in sync with web).
 class RefineryProgram {
-  static const String submissionPriceUsd = '4.99';
-  static const String submissionOriginalPriceUsd = '9.99';
-  static const int minReviews = 100;
-  static const int reviewRewardCents = 10;
+  static const String submissionPriceUsd = '12.99';
+  static const String submissionOriginalPriceUsd = '12.99';
+  static const int minReviews = 25;
+  static const int reviewRewardCents = 25;
+  static const int minCommentChars = 40;
   static const int maxCustomQuestions = 10;
 
   static String get reviewRewardUsd =>
@@ -461,14 +462,14 @@ class RefineryService {
     if (res is! Map<String, dynamic>) {
       return (
         submissionFree: false,
-        priceCents: 499,
-        originalPriceCents: 999,
+        priceCents: 1299,
+        originalPriceCents: 1299,
       );
     }
     return (
       submissionFree: res['submissionFree'] == true,
-      priceCents: _toInt(res['submissionPriceCents'], 499),
-      originalPriceCents: _toInt(res['submissionOriginalPriceCents'], 999),
+      priceCents: _toInt(res['submissionPriceCents'], 1299),
+      originalPriceCents: _toInt(res['submissionOriginalPriceCents'], 1299),
     );
   }
 

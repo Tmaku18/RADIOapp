@@ -147,9 +147,8 @@ export function RefineryRewardsDialog({
         </div>
 
         <p className="text-xs text-muted-foreground">
-          Note: Refinery submissions are $9.99 per song (currently $4.99 on a
-          launch discount) for a minimum of 100 reviews. Reviewers earn $0.10
-          per completed review.
+          Note: Refinery submissions are $12.99 per song for a minimum of 25
+          reviews. Reviewers earn $0.25 per completed review.
         </p>
       </DialogContent>
     </Dialog>

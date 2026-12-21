@@ -103,9 +103,12 @@ export function RefinerySubmitDialog({
           </DialogTitle>
           <DialogDescription>
             Pay{' '}
-            <span className="text-muted-foreground line-through">
-              ${REFINERY_SUBMISSION_ORIGINAL_PRICE_USD}
-            </span>{' '}
+            {REFINERY_SUBMISSION_ORIGINAL_PRICE_USD !==
+              REFINERY_SUBMISSION_PRICE_USD && (
+              <span className="text-muted-foreground line-through">
+                ${REFINERY_SUBMISSION_ORIGINAL_PRICE_USD}{' '}
+              </span>
+            )}
             <span className="font-semibold text-foreground">
               ${REFINERY_SUBMISSION_PRICE_USD}
             </span>{' '}

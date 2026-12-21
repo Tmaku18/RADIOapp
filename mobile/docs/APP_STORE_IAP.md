@@ -74,7 +74,7 @@ switch unless `REFINERY_FREE_SUBMISSIONS` is set. One-off purchases
 
 ### Refinery submission (consumable)
 - Product ID: `nwx_refinery_submission`
-- Price: **$4.99** (was $9.99 — display as sale)
+- Price: **$12.99**
 - One purchase per song submission; must be a **consumable** so artists can submit multiple songs
 - Completing the purchase enrolls that song in The Refinery (server-side)
 - Studio → Add to Refinery uses this SKU on iOS/Android; web still uses Stripe Checkout
@@ -147,7 +147,7 @@ the SKU is shared across every song at that price.
 2. Create subscription `nwx_pro_networx_monthly` + tip consumables.
 3. Create subscription `nwx_pro_radio_monthly` with matching intro pricing.
 4. Create subscription `nwx_pro_bundle_monthly` at $12.99/mo.
-5. Create consumable `nwx_refinery_submission` at $4.99.
+5. Create consumable `nwx_refinery_submission` at $12.99. Set this same price in App Store Connect and Play Console. The app cannot change the live store price by itself.
 6. Create the eight `nwx_song_*` tiers as **in-app products** (consumable) at the
    same prices as App Store Connect.
 7. Real-time developer notifications (RTDN) → Pub/Sub push to  

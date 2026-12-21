@@ -10,10 +10,10 @@
 
 | Area | Built | Notes |
 |------|-------|-------|
-| Refinery submissions | Yes | Artist submits an approved song for $4.99 (Stripe on web, store purchase on mobile), with up to 10 custom questions. Free while `BETA_ALL_FREE` or `REFINERY_FREE_SUBMISSIONS` is on. |
-| Review floor | Yes | Each submission targets 100 reviews by default (`refinery_min_reviews`). |
+| Refinery submissions | Yes | Artist submits an approved song for $12.99 (Stripe on web, store purchase on mobile), with up to 10 custom questions. Free while `BETA_ALL_FREE` or `REFINERY_FREE_SUBMISSIONS` is on. |
+| Review floor | Yes | Each new submission targets 25 reviews (`refinery_min_reviews`). Songs already queued keep the floor they were submitted with. |
 | Structured reviews | Yes | Ratings, survey, and custom answers in `refinery_reviews`. Artists see analytics, favorite reviews, and rate review quality. |
-| Reviewer Yield | Yes | $0.10 per completed review into `prospector_yield`. Redemption at $5, $10, or $25. |
+| Reviewer Yield | Yes | $0.25 per completed review into `prospector_yield`, after a written note of at least 40 characters. Redemption at $5, $10, or $25. |
 | Reviewer access | Open | Any signed-in user can sign up as a reviewer (`reviewers`, auto-accepted). |
 | Raffle, referral, seat caps | No | Planned `refinery_membership`. |
 | First 100 reviewers bench | No | Recruitment campaign not started in product. |
@@ -75,7 +75,7 @@ Seats open in batches, not all at once. The cap exists so Yield redemptions stay
 
 ### Review floor
 
-Artists who pay for a Refinery submission are promised a review floor: **at least 100 reviewers**. That floor is why the first campaign recruits 100 people artists already respect in the music community — producers, respected listeners, scene voices — and does not open a mass signup.
+Artists who pay for a Refinery submission are promised a review floor: **at least 25 reviews** on new submissions. Songs already in the queue keep the floor they were submitted with. The first campaign still recruits people artists already respect in the music community — producers, respected listeners, scene voices — and does not open a mass signup.
 
 Those 100 are the founding review bench (`founding_reviewer`). They staff the promise before the room grows. Later reviewers still enter by raffle or referral, and still pass the capacity check.
 
@@ -101,7 +101,7 @@ Public copy stays inside the truth-safe rules in [branding terminology](../brand
 |---------------|-------------|
 | Get paid to listen to music | Earn Yield for verified Refinery work. Seats are limited. |
 | Everybody wants in | Enter the raffle, or get referred by someone already inside. |
-| We will review your song | A paid Refinery submission is staffed toward at least 100 reviewers. |
+| We will review your song | A new paid Refinery submission is staffed toward at least 25 reviews. |
 | First 100 | The founding review bench: people the music community already respects. |
 
 The internal idea is the campaign intent. The public line is what ships on the site, the app, and store listings.

@@ -83,7 +83,7 @@ const ROLE_HOME: Record<
       { href: '/artist/upload', icon: '📤', title: 'Upload Music', desc: 'Submit tracks to the radio rotation.' },
       { href: '/artist/songs', icon: '🎵', title: 'My Songs', desc: 'Manage your songs.' },
       { href: '/artist/stats', icon: '📈', title: 'Analytics', desc: 'Track listens, engagement, and growth.' },
-      { href: '/refinery', icon: '🔬', title: 'The Refinery', desc: 'Get an in-depth review of your song ($4.99).' },
+      { href: '/refinery', icon: '🔬', title: 'The Refinery', desc: 'Get an in-depth review of your song ($12.99).' },
       { href: '/listen', icon: '🎧', title: 'Listen', desc: 'Tune in to the radio.' },
       { href: '/artist/live-services', icon: '📅', title: 'Live Services', desc: 'Schedule and manage live events.' },
       { href: '/pro-networx/home', icon: '💼', title: 'Pro-Networx', desc: 'Find and offer creative services.' },

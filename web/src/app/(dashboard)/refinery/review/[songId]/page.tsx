@@ -16,6 +16,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { ArtworkImage } from '@/components/common/ArtworkImage';
 import { usePlaybackOptional } from '@/components/playback/PlaybackProvider';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  REFINERY_MIN_COMMENT_CHARS,
   REFINERY_RATING_QUESTIONS,
   REFINERY_REVIEW_REWARD_CENTS,
   REFINERY_SURVEY_QUESTIONS,
@@ -26,11 +34,33 @@ type Ratings = Record<RatingKey, number>;
 type SurveyAnswers = Record<string, string>;
 type CustomAnswers = Record<string, string>;
 
-function RefineryTrackPlayer({ src }: { src: string }) {
+function formatClock(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const whole = Math.floor(seconds);
+  const m = Math.floor(whole / 60);
+  const s = whole % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function RefineryTrackPlayer({
+  src,
+  playRequest,
+  onFinished,
+}: {
+  src: string;
+  playRequest: number;
+  onFinished: () => void;
+}) {
   const playback = usePlaybackOptional();
   const playbackRef = useRef(playback);
   playbackRef.current = playback;
   const heldRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const heardRef = useRef(0);
+  const finishedRef = useRef(false);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
 
   const release = useCallback(() => {
     if (!heldRef.current) return;
@@ -46,15 +76,110 @@ function RefineryTrackPlayer({ src }: { src: string }) {
 
   useEffect(() => release, [release]);
 
+  const markFinishedIfEarned = useCallback(() => {
+    const length = audioRef.current?.duration ?? 0;
+    if (!Number.isFinite(length) || length <= 0 || finishedRef.current) return;
+    if (heardRef.current < length - 1.5) return;
+    finishedRef.current = true;
+    onFinished();
+  }, [onFinished]);
+
+  useEffect(() => {
+    if (playRequest === 0) return;
+    const el = audioRef.current;
+    if (!el) return;
+    void el.play().catch(() => setPlaying(false));
+  }, [playRequest]);
+
+  const onTime = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.currentTime > heardRef.current + 1.25) {
+      el.currentTime = heardRef.current;
+    } else if (el.currentTime > heardRef.current) {
+      heardRef.current = el.currentTime;
+    }
+    setTime(el.currentTime);
+  };
+
+  const seek = (next: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(next, heardRef.current));
+    el.currentTime = clamped;
+    setTime(clamped);
+  };
+
   return (
-    <audio
-      controls
-      src={src}
-      className="w-full"
-      onPlay={hold}
-      onPause={release}
-      onEnded={release}
-    />
+    <div className="space-y-2">
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="auto"
+        onPlay={() => {
+          hold();
+          setPlaying(true);
+        }}
+        onPause={() => {
+          release();
+          setPlaying(false);
+        }}
+        onEnded={() => {
+          release();
+          setPlaying(false);
+          const el = audioRef.current;
+          const length = el?.duration ?? 0;
+          const earned =
+            Number.isFinite(length) &&
+            length > 0 &&
+            heardRef.current >= length - 1.5;
+          if (!earned && el) {
+            el.currentTime = heardRef.current;
+            setTime(heardRef.current);
+            return;
+          }
+          if (el && Number.isFinite(length)) {
+            heardRef.current = Math.max(heardRef.current, length);
+            setTime(length);
+          }
+          markFinishedIfEarned();
+        }}
+        onTimeUpdate={onTime}
+        onLoadedMetadata={() => {
+          const el = audioRef.current;
+          if (el && Number.isFinite(el.duration)) setDuration(el.duration);
+        }}
+      />
+      <div className="flex items-center gap-3">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            const el = audioRef.current;
+            if (!el) return;
+            if (el.paused) void el.play();
+            else el.pause();
+          }}
+        >
+          {playing ? 'Pause' : 'Play'}
+        </Button>
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={duration > 0 ? Math.min(time, duration) : 0}
+          disabled={!duration}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="w-full"
+          aria-label="Song position. Rewind is allowed. Skipping ahead is not."
+        />
+      </div>
+      <div className="flex justify-between text-xs text-muted-foreground">
+        <span>{formatClock(time)}</span>
+        <span>{formatClock(duration)}</span>
+      </div>
+    </div>
   );
 }
 
@@ -79,6 +204,8 @@ export default function ReviewPage() {
   const [survey, setSurvey] = useState<SurveyAnswers>({});
   const [customAnswers, setCustomAnswers] = useState<CustomAnswers>({});
   const [comment, setComment] = useState('');
+  const [listenComplete, setListenComplete] = useState(false);
+  const [playRequest, setPlayRequest] = useState(0);
 
   const load = useCallback(async () => {
     if (!songId) return;
@@ -115,6 +242,7 @@ export default function ReviewPage() {
     form.customQuestions.every(
       (q) => (customAnswers[q.id] ?? '').trim().length > 0,
     );
+  const noteReady = comment.trim().length >= REFINERY_MIN_COMMENT_CHARS;
 
   const handleSubmit = async () => {
     if (!songId) return;
@@ -129,7 +257,7 @@ export default function ReviewPage() {
         openingEndingRating: ratings.opening_ending_rating,
         surveyResponses: survey,
         customResponses: customAnswers,
-        comment: comment.trim() || undefined,
+        comment: comment.trim(),
       };
       await refineryApi.submitReview(songId, payload);
       router.push('/refinery?reviewed=1');
@@ -196,11 +324,23 @@ export default function ReviewPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
-          <RefineryTrackPlayer src={song.audioUrl} />
+        <CardContent className="space-y-3">
+          <RefineryTrackPlayer
+            src={song.audioUrl}
+            playRequest={playRequest}
+            onFinished={() => setListenComplete(true)}
+          />
+          {!listenComplete && (
+            <p className="text-xs text-muted-foreground">
+              Ratings, survey answers, the artist&apos;s questions, and your
+              note stay locked until this song plays through to the end.
+              Rewinding is fine. Skipping ahead does not count.
+            </p>
+          )}
         </CardContent>
       </Card>
 
+      <fieldset disabled={!listenComplete} className="space-y-6 min-w-0 border-0 p-0">
       <Card>
         <CardHeader>
           <CardTitle>Rate each aspect (1-10)</CardTitle>
@@ -297,18 +437,23 @@ export default function ReviewPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Optional comment</CardTitle>
+          <CardTitle>Written note</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-2">
           <Textarea
             rows={3}
             value={comment}
             maxLength={2000}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Anything else you want to share with the artist?"
+            placeholder="Write at least a sentence about what you heard."
           />
+          <p className="text-xs text-muted-foreground">
+            {comment.trim().length}/{REFINERY_MIN_COMMENT_CHARS} characters
+            required before this review pays Yield.
+          </p>
         </CardContent>
       </Card>
+      </fieldset>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button asChild variant="outline">
@@ -316,7 +461,13 @@ export default function ReviewPage() {
         </Button>
         <Button
           onClick={() => void handleSubmit()}
-          disabled={submitting || !allSurveyAnswered || !allCustomAnswered}
+          disabled={
+            submitting ||
+            !listenComplete ||
+            !allSurveyAnswered ||
+            !allCustomAnswered ||
+            !noteReady
+          }
           size="lg"
         >
           {submitting
@@ -324,11 +475,40 @@ export default function ReviewPage() {
             : `Submit review (+$${(REFINERY_REVIEW_REWARD_CENTS / 100).toFixed(2)})`}
         </Button>
       </div>
-      {(!allSurveyAnswered || !allCustomAnswered) && (
+      {(!listenComplete || !allSurveyAnswered || !allCustomAnswered || !noteReady) && (
         <p className="text-xs text-muted-foreground text-right">
-          Please answer every required question to submit.
+          {!listenComplete
+            ? 'Listen to the whole song before you can leave feedback.'
+            : !noteReady
+              ? `Write at least ${REFINERY_MIN_COMMENT_CHARS} characters to submit.`
+              : 'Please answer every required question to submit.'}
         </p>
       )}
+
+      <Dialog open={playRequest === 0} onOpenChange={() => {}}>
+        <DialogContent
+          className="sm:max-w-md"
+          showCloseButton={false}
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => event.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>Listen to the whole song first</DialogTitle>
+            <DialogDescription>
+              You have to hear this song all the way through before you can
+              leave feedback. Ratings, survey answers, the artist&apos;s
+              questions, and your note stay locked until the song ends. You
+              can rewind. Skipping ahead does not unlock the form.
+            </DialogDescription>
+          </DialogHeader>
+          <Button
+            onClick={() => setPlayRequest((n) => n + 1)}
+            disabled={!song.audioUrl}
+          >
+            Start listening
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

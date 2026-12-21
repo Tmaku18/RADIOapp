@@ -20,6 +20,7 @@ import {
 import { ArtworkImage } from '@/components/common/ArtworkImage';
 import { RefineryRewardsDialog } from '@/components/refinery/RefineryRewardsDialog';
 import {
+  REFINERY_DEFAULT_MIN_REVIEWS,
   REFINERY_RATING_QUESTIONS,
   REFINERY_REVIEW_REWARD_CENTS,
   REFINERY_SUBMISSION_ORIGINAL_PRICE_USD,
@@ -153,9 +154,12 @@ export default function RefineryPage() {
               <ul className="text-muted-foreground list-disc pl-5 space-y-1">
                 <li>
                   Submit any of your songs to The Refinery for{' '}
-                  <span className="line-through">
-                    ${REFINERY_SUBMISSION_ORIGINAL_PRICE_USD}
-                  </span>{' '}
+                  {REFINERY_SUBMISSION_ORIGINAL_PRICE_USD !==
+                    REFINERY_SUBMISSION_PRICE_USD && (
+                    <span className="line-through">
+                      ${REFINERY_SUBMISSION_ORIGINAL_PRICE_USD}{' '}
+                    </span>
+                  )}
                   <span className="font-semibold text-foreground">
                     ${REFINERY_SUBMISSION_PRICE_USD}
                   </span>
@@ -165,8 +169,8 @@ export default function RefineryPage() {
                   Add up to 10 of your own custom questions to ask reviewers.
                 </li>
                 <li>
-                  Get a guaranteed minimum of 100 in-depth reviews from
-                  verified reviewers.
+                  Get a guaranteed minimum of {REFINERY_DEFAULT_MIN_REVIEWS}{' '}
+                  in-depth reviews from verified reviewers.
                 </li>
                 <li>
                   See real-time analytics: mean &amp; median ratings, response

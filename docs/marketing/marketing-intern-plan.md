@@ -64,9 +64,9 @@ Do not send Part 1 with blank fields.
 | Pro-Networx | $9.99 a month. First month $4.99 on the website. | Profiles, services, studios, job board. Resumes and contact info are part of the subscription. Ask the supervisor whether messaging is still free during beta before you print that. |
 | Pro Bundle | $12.99 a month. | Pro-Radio and Pro-Networx together. |
 | Song and beat sales | Artist picks a fixed price: $0.99, $1.99, $2.99, $4.99, $9.99, $19.99, $29.99, or $49.99. | 30-second sample first. Purchase unlocks full playback and download. Artist balances pay out through Stripe Connect once the account can receive funds. |
-| Refinery submission | $4.99 a song, unless a beta switch is on. | Structured review. Staffed toward at least 100 reviews. Not a promise of 100 finished reviews from named people. |
+| Refinery submission | $12.99 a song, unless a beta switch is on. | Structured review. New submissions are staffed toward at least 25 reviews. Not a promise of 25 finished reviews from named people. |
 | Livestream tips | $1.99, $4.99, $9.99, or $24.99. | Optional support during a live set. |
-| The Yield | $0.10 added for a completed Refinery review. Redeem at $5, $10, or $25. | Earnings for verified review work. Not pay for pressing play. |
+| The Yield | $0.25 added for a completed Refinery review. Redeem at $5, $10, or $25. | Earnings for verified review work. Not pay for pressing play. |
 
 **Words to use:** music discovery platform, NETWORX Radio, artist-authorized radio, 30-second sample, direct purchase, discovery placement, community ranking, creative network, Pro-Networx, The Wake, The Refinery, The Yield.
 
@@ -819,22 +819,22 @@ Blank fields on every campaign:
 **URL:** `https://www.networxradio.com`  
 **Supervisor price check required before print.**
 
-**What is true.** An artist can submit an approved song for an in-depth review. The listed fee is $4.99 unless the supervisor confirms a beta free switch is on. The artist can attach questions. Reviewers play the song and fill out the form. A submission is staffed toward at least 100 reviews. That is a target the product is built around, not a promise that 100 named people will finish. Artists see review analytics and can mark reviews they value. Any signed-in user can sign up as a reviewer today. Do not describe a raffle, a referral gate, or a closed room. Those are not in the product yet.
+**What is true.** An artist can submit an approved song for an in-depth review. The listed fee is $12.99 unless the supervisor confirms a beta free switch is on. The artist can attach questions. Reviewers listen to the whole song and fill out the form, including a written note. A new submission is staffed toward at least 25 reviews. That is a target the product is built around, not a promise that 25 named people will finish. Artists see review analytics and can mark reviews they value. Any signed-in user can sign up as a reviewer today. Do not describe a raffle, a referral gate, or a closed room. Those are not in the product yet.
 
 **Flier**
 
 - **Headline:** Ask for a real review.
-- **Body:** Submit an approved song to The Refinery. Reviewers score it, answer your questions, and comment. A submission is staffed toward at least 100 reviews.
+- **Body:** Submit an approved song to The Refinery. Reviewers score it, answer your questions, and comment. A new submission is staffed toward at least 25 reviews.
 - **CTA:** See The Refinery
 - **Formats:** 9:16, 4:5, and print
 - **Visual:** The submission screen or a review form. No reviewer names unless they are test accounts.
-- **Say:** structured review, questions, toward at least 100 reviews, $4.99 only if confirmed.
+- **Say:** structured review, questions, toward at least 25 reviews, $12.99 only if confirmed.
 - **Do not say:** invite-only, raffle, "we will break the song," a fame outcome, or that the fee guarantees 100 completed reviews.
 
 **Captions**
 
 1. The Refinery is a structured review of a song you already have up on NETWORX. Reviewers score it and answer your questions.
-2. A paid submission is staffed toward at least 100 reviews. That is the target, not a promise from 100 named people.
+2. A new paid submission is staffed toward at least 25 reviews. That is the target, not a promise from 25 named people.
 3. Want to review? Signed-in listeners can sign up as reviewers. Feedback is the job. Listening alone is not the job.
 
 ---
@@ -847,21 +847,21 @@ Blank fields on every campaign:
 **URL:** `https://www.networxradio.com`  
 **Supervisor price check required before print.**
 
-**What is true.** A completed Refinery review adds $0.10 in Yield. The balance is redeemable at $5, $10, or $25 (a virtual Visa in the product). The rewards screen shows progress and history. Pressing play on the radio, by itself, does not pay.
+**What is true.** A completed Refinery review adds $0.25 in Yield. The balance is redeemable at $5, $10, or $25 (a virtual Visa in the product). The rewards screen shows progress and history. Pressing play on the radio, by itself, does not pay.
 
 **Flier**
 
 - **Headline:** Yield for finished review work.
-- **Body:** A completed Refinery review adds $0.10 in Yield. Redeem at $5, $10, or $25. Listening on its own does not earn Yield.
+- **Body:** A completed Refinery review adds $0.25 in Yield. Redeem at $5, $10, or $25. Listening on its own does not earn Yield.
 - **CTA:** See Rewards
 - **Formats:** 9:16, 4:5, and print
 - **Visual:** The rewards screen from a test account. Do not show someone else's balance.
-- **Say:** verified review work, $0.10 per completed review, redeem at $5, $10, or $25.
+- **Say:** verified review work, $0.25 per completed review, redeem at $5, $10, or $25.
 - **Do not say:** get paid to listen, quit your job, guaranteed income, "seats are closed," or a raffle. If you mention that redemptions depend on real review volume, keep it to one clause and do not invent a waitlist.
 
 **Captions**
 
-1. Yield is for a finished Refinery review. $0.10 a review. Redeem at $5, $10, or $25.
+1. Yield is for a finished Refinery review. $0.25 a review. Redeem at $5, $10, or $25.
 2. Playing the radio does not pay. A completed review is the work.
 3. Rewards live in the app under Rewards. The balance comes from review work, not from hours listened.
 

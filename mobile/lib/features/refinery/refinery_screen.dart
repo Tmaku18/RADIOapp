@@ -261,8 +261,7 @@ class _RefineryHowItWorksCard extends StatelessWidget {
             _bullet(
               context,
               'Submit any of your songs to The Refinery for '
-              '${RefineryProgram.submissionOriginalPriceUsd} '
-              '→ \$${RefineryProgram.submissionPriceUsd}.',
+              '\$${RefineryProgram.submissionPriceUsd}.',
               muted,
             ),
             _bullet(

@@ -77,16 +77,16 @@ Both raffle wins and referrals pass a capacity check before `status` becomes `ac
 
 ### Review floor
 
-A paid Refinery submission is staffed toward **at least 100 reviewers**. The founding bench is how that floor exists before the room grows. The product does not open the Refinery to everyone to hit the number.
+A new paid Refinery submission is staffed toward **at least 25 reviews**. Songs already in the queue keep the floor they were submitted with. The founding bench is a recruitment cohort, separate from that per-song count. The product does not open the Refinery to everyone to hit the number.
 
 ### Existing Refinery behavior
 
 Built today in `backend/src/refinery`, the web `/refinery` pages, and `mobile/lib/features/refinery`:
 
-- Artists submit an approved song for $4.99 (Stripe on web, store product `nwx_refinery_submission` on mobile), or add it free while `BETA_ALL_FREE` or `REFINERY_FREE_SUBMISSIONS` is on. Up to 10 custom questions per song (`refinery_custom_questions`).
+- Artists submit an approved song for $12.99 (Stripe on web, store product `nwx_refinery_submission` on mobile), or add it free while `BETA_ALL_FREE` or `REFINERY_FREE_SUBMISSIONS` is on. Up to 10 custom questions per song (`refinery_custom_questions`).
 - `songs.in_refinery`, `refinery_submitted_at`, `refinery_review_count`, and `refinery_min_reviews` (default 100).
 - Reviewers sign up through `POST /refinery/reviewer/signup`, which upserts an active `reviewers` row for any signed-in user.
-- Structured reviews (`refinery_reviews`): ratings, survey, and custom answers. Each review credits $0.10 to `prospector_yield`.
+- Structured reviews (`refinery_reviews`): ratings, survey, custom answers, and a written note of at least 40 characters. Each completed review credits $0.25 to `prospector_yield`. New submissions ask for 25 reviews.
 - Artist analytics per song, plus favorite and 1–5 quality rating on each review.
 - Free-text comments (`refinery_comments`).
 - The live radio mutes while a Refinery song plays.

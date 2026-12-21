@@ -108,8 +108,8 @@ Each row is one campaign. Each campaign needs one flier (section 5), at least on
 | 9 | Live Chat and per-song Comments | LIVE | The Room Talks Back | Listeners | Chat with the station while the song plays. Comments stay on the song and return when it plays again. | Chat beside the player |
 | 10 | Clips and stories | LIVE | Keep the Credit | Listeners, artists | Clip the song on air, keep the artist credit, share as a 24-hour story, in a message, or to Instagram. | Recorder with credit sticker |
 | 11 | Pro-Radio playlists | LIVE (price VERIFY) | Full Songs, Your Time | Listeners | On-demand full songs and playlists from artists who opted in. The free radio stays shared. | Playlist screen |
-| 12 | The Refinery | LIVE (open signup) | Ask for a Real Review | Artists | Submit an approved song for a structured review. Reviewers score it and answer your questions. Staffed toward at least 100 reviews. | Submission screen, review form |
-| 13 | The Yield | LIVE | Yield for Finished Work | Listeners who review | $0.10 for each completed Refinery review. Redeem at $5, $10, or $25. | Rewards screen, test account |
+| 12 | The Refinery | LIVE (open signup) | Ask for a Real Review | Artists | Submit an approved song for a structured review. Reviewers score it and answer your questions. New submissions are staffed toward at least 25 reviews. | Submission screen, review form |
+| 13 | The Yield | LIVE | Yield for Finished Work | Listeners who review | $0.25 for each completed Refinery review, after a written note. Redeem at $5, $10, or $25. | Rewards screen, test account |
 | 14 | Weekly Top 7 and community rankings | LIVE | Vote the Week | Listeners | Vote your weekly Top 7. Leaderboards rank by likes, listens, votes, and saves. | Vote screen, leaderboard column names |
 | 15 | Artist email list | LIVE | Fans Who Asked | Artists | Listeners join an artist's list from the artist page. Artists see the list in Studio. | Join control on an artist page |
 | 16 | Albums | LIVE | Your Catalog, Grouped | Artists | Group songs into albums on the artist page. | Album page |
@@ -132,7 +132,7 @@ Each row is one campaign. Each campaign needs one flier (section 5), at least on
 | Weekly artist recap push | Part of the growth tools. Confirm it is on by default before you promote it. | Product owner |
 | Invite reward terms (placements or Pro trial days) | The rewards are described in planning docs. Confirm what ships. | Product owner |
 | Pro-Networx messages free during beta | The beta switch can change. | Product owner |
-| Refinery fee during beta | The $4.99 fee can be free when a beta switch is on. | Product owner |
+| Refinery fee during beta | The $12.99 fee can be free when a beta switch is on. | Product owner |
 | Pro-Radio and Pro-Networx intro prices | Web intro prices differ from store prices. | Product owner |
 | Phone text-code sign-in at every login | Production enforcement waits on the texting provider. Do not headline it. | Product owner |
 | App Store and Google Play badges | Use a badge only after the store link is live. Until then, send people to the website. | Product owner |

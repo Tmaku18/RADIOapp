@@ -107,8 +107,8 @@ export default function PricingPage() {
               body: 'Every track offers a free 30-second preview. Fans purchase the full song to unlock complete playback and downloads. Pricing is set per track — no subscription required.',
             },
             {
-              title: 'The Refinery Review — $4.99 per song',
-              body: 'In-depth review from at least 100 verified reviewers across 7 dimensions plus a 12-question survey. Real-time analytics with mean, median, and every individual review.',
+              title: 'The Refinery Review — $12.99 per song',
+              body: 'In-depth review from at least 25 verified reviewers across 7 dimensions plus a 12-question survey. Real-time analytics with mean, median, and every individual review.',
               cta: { href: '/login?redirect=/artist/songs', label: 'Submit to The Refinery' },
               cta2: { href: '/refinery', label: 'Sign up as reviewer' },
             },

@@ -70,7 +70,7 @@ Detailed entries for each term follow below.
 ## The Yield (Prospector rewards)
 
 - **Term**: **The Yield**
-- **Meaning**: Slow, steady Prospector earnings from verified engagement (sync time, refinement, surveys, feedback; $0.10 per Refinery review). Redeemable for a Virtual Visa at $5, $10, or $25, or for merch or boost credits at $10 or $25.
+- **Meaning**: Slow, steady Prospector earnings from verified engagement (sync time, refinement, surveys, feedback; $0.25 per Refinery review). Redeemable for a Virtual Visa at $5, $10, or $25, or for merch or boost credits at $10 or $25.
 - **Where used**: Rewards page (`/yield`, under More), redemption UI, and engagement prompts.
 - **Technical**: `prospector_yield` balance and `prospector_redemptions`; does not change artist placement budgets.
 
@@ -85,7 +85,7 @@ Detailed entries for each term follow below.
 ## The Refinery (Prospector portal)
 
 - **Term**: **The Refinery**
-- **Meaning (today)**: Artists submit an approved song for an in-depth review ($4.99, free during beta) with up to 10 custom questions. Reviewers hear the song, answer ratings and survey questions, and leave comments to earn Yield. Each submission targets at least 100 reviews. Any signed-in user can sign up as a reviewer.
+- **Meaning (today)**: Artists submit an approved song for an in-depth review ($12.99, free during beta) with up to 10 custom questions. Reviewers hear the whole song, answer ratings and survey questions, and leave a written note to earn Yield. Each new submission targets at least 25 reviews. Songs already in the queue keep the review count they were submitted with. Any signed-in user can sign up as a reviewer.
 - **Meaning (planned)**: Invite-only. Entry is by raffle or by referral from someone already inside, and both pass a capacity check so Yield stays payable. The first 100 reviewers are recruited from people artists already respect. That bench is not the merch Founding 100.
 - **Where used**: Nav (“The Refinery”), Refinery page and review/analytics pages (web + Flutter), My Songs (“Add to Refinery”).
 - **Technical**: `songs.in_refinery`, `reviewers`, `refinery_reviews`, `refinery_custom_questions`, `refinery_comments`; `/refinery/songs`, `/refinery/songs/:id/submit`, `/add`, `/remove`, `/review`, `/analytics`, `/comments`, `/refinery/reviewer/signup`. Planned membership: `refinery_membership` with source `raffle`, `referral`, or `founding_reviewer`. See [badges and Refinery access](business/badges-and-refinery-access.md).

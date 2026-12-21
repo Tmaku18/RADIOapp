@@ -31,8 +31,11 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
   String? _error;
   bool _playing = false;
   bool _didMuteRadio = false;
+  bool _heardThrough = false;
+  bool _listenPrompted = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+  Duration _heardUntil = Duration.zero;
   Duration? _scrub;
   final Map<String, int> _ratings = {
     for (final q in kRefineryRatingQuestions) q.key: 5,
@@ -42,9 +45,15 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
   @override
   void initState() {
     super.initState();
+    _comment.addListener(() {
+      if (mounted) setState(() {});
+    });
     _player.positionStream.listen((p) {
       if (!mounted || _scrub != null) return;
-      setState(() => _position = p);
+      setState(() {
+        _position = p;
+        if (_player.playing && p > _heardUntil) _heardUntil = p;
+      });
     });
     _player.durationStream.listen((d) {
       if (!mounted || d == null) return;
@@ -56,7 +65,22 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
       if (finished) unawaited(_unmuteRadioIfNeeded());
       setState(() {
         _playing = s.playing && !finished;
-        if (finished) _position = _duration;
+        if (finished) {
+          _position = _duration;
+          final slack = _duration < const Duration(seconds: 3)
+              ? const Duration(milliseconds: 250)
+              : const Duration(milliseconds: 1500);
+          final earned = _duration > Duration.zero &&
+              _heardUntil > Duration.zero &&
+              _heardUntil + slack >= _duration;
+          if (earned) {
+            _heardThrough = true;
+            _heardUntil = _duration;
+          } else if (_duration > Duration.zero && _position > _heardUntil) {
+            _position = _heardUntil;
+            unawaited(_player.seek(_heardUntil));
+          }
+        }
       });
     });
     _load();
@@ -89,6 +113,11 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
       if (form.song.audioUrl.isNotEmpty) {
         await _player.setUrl(form.song.audioUrl);
       }
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(_promptListen());
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = _friendlyError(e));
@@ -117,8 +146,38 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
     );
   }
 
+  bool get _noteReady =>
+      _comment.text.trim().length >= RefineryProgram.minCommentChars;
+
   bool get _canSubmit =>
-      !_submitting && _form != null && _surveyComplete && _customComplete;
+      !_submitting &&
+      _form != null &&
+      _heardThrough &&
+      _surveyComplete &&
+      _customComplete &&
+      _noteReady;
+
+  Future<void> _promptListen() async {
+    if (!mounted || _listenPrompted || _form == null) return;
+    _listenPrompted = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Listen to the whole song first'),
+        content: const Text(
+          'You have to hear this song all the way through before you can leave feedback. Ratings, survey answers, the artist’s questions, and your note stay locked until the song ends. You can rewind. Skipping ahead does not unlock the form.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Start listening'),
+          ),
+        ],
+      ),
+    );
+    if (mounted) await _togglePlay();
+  }
 
   /// Silence the live station before this song starts, then restore it only if
   /// this screen was the one that muted it.
@@ -159,11 +218,12 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
   }
 
   Future<void> _seek(Duration to) async {
-    await _player.seek(to);
+    final clamped = to > _heardUntil ? _heardUntil : to;
+    await _player.seek(clamped);
     if (mounted) {
       setState(() {
         _scrub = null;
-        _position = to;
+        _position = clamped;
       });
     }
   }
@@ -257,41 +317,77 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
                 ],
                 const SizedBox(height: 16),
                 _playerCard(theme, form),
-                const SizedBox(height: 20),
-                Text('Rate each aspect (1–10)', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                ...kRefineryRatingQuestions.map(_ratingRow),
-                const SizedBox(height: 20),
-                Text('Survey questions', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text(
-                  'Every question is required.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ...kRefinerySurveyQuestions.map(_surveyRow),
-                if (form.customQuestions.isNotEmpty) ...[
-                  const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                if (!_heardThrough)
                   Text(
-                    "The artist's questions",
-                    style: theme.textTheme.titleMedium,
+                    'Ratings, survey answers, the artist’s questions, and your note stay locked until this song plays through to the end. Rewinding is fine. Skipping ahead does not count.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  ...form.customQuestions.map(_customRow),
-                ],
                 const SizedBox(height: 20),
-                Text('Comment (optional)', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _comment,
-                  minLines: 3,
-                  maxLines: 6,
-                  maxLength: 2000,
-                  decoration: const InputDecoration(
-                    hintText: 'Anything else you want to share with the artist?',
-                    border: OutlineInputBorder(),
+                IgnorePointer(
+                  ignoring: !_heardThrough,
+                  child: Opacity(
+                    opacity: _heardThrough ? 1 : 0.45,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Rate each aspect (1–10)',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        ...kRefineryRatingQuestions.map(_ratingRow),
+                        const SizedBox(height: 20),
+                        Text(
+                          'Survey questions',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Every question is required.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ...kRefinerySurveyQuestions.map(_surveyRow),
+                        if (form.customQuestions.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          Text(
+                            "The artist's questions",
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          ...form.customQuestions.map(_customRow),
+                        ],
+                        const SizedBox(height: 20),
+                        Text(
+                          'Written note',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_comment.text.trim().length}/${RefineryProgram.minCommentChars} characters required before this review pays Yield.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _comment,
+                          minLines: 3,
+                          maxLines: 6,
+                          maxLength: 2000,
+                          decoration: const InputDecoration(
+                            hintText:
+                                'Write at least a sentence about what you heard.',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -303,11 +399,18 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
                         : 'Submit review (+\$${(form.reviewRewardCents / 100).toStringAsFixed(2)})',
                   ),
                 ),
-                if (!_surveyComplete || !_customComplete)
+                if (!_heardThrough ||
+                    !_surveyComplete ||
+                    !_customComplete ||
+                    !_noteReady)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      'Answer every required question to submit.',
+                      !_heardThrough
+                          ? 'Listen to the whole song before you can leave feedback.'
+                          : !_noteReady
+                              ? 'Write at least ${RefineryProgram.minCommentChars} characters to submit.'
+                              : 'Answer every required question to submit.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -376,12 +479,22 @@ class _RefineryReviewScreenState extends State<RefineryReviewScreen> {
               value: maxMs <= 0 ? 0 : valueMs,
               onChanged: maxMs <= 0
                   ? null
-                  : (v) => setState(
-                        () => _scrub = Duration(milliseconds: v.round()),
-                      ),
+                  : (v) {
+                      final cap = _heardUntil.inMilliseconds.toDouble();
+                      final next = v > cap ? cap : v;
+                      setState(
+                        () => _scrub = Duration(milliseconds: next.round()),
+                      );
+                    },
               onChangeEnd: maxMs <= 0
                   ? null
-                  : (v) => _seek(Duration(milliseconds: v.round())),
+                  : (v) {
+                      final cap = _heardUntil.inMilliseconds.toDouble();
+                      final next = v > cap ? cap : v;
+                      unawaited(
+                        _seek(Duration(milliseconds: next.round())),
+                      );
+                    },
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

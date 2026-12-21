@@ -42,8 +42,8 @@ class _RefinerySubmitSheetState extends State<_RefinerySubmitSheet> {
   bool _loading = true;
   bool _busy = false;
   bool _submissionFree = false;
-  int _priceCents = 499;
-  int _originalCents = 999;
+  int _priceCents = 1299;
+  int _originalCents = 1299;
   String? _error;
 
   @override
@@ -120,6 +120,7 @@ class _RefinerySubmitSheetState extends State<_RefinerySubmitSheet> {
     if (_submissionFree) return 'No fee right now';
     final price = (_priceCents / 100).toStringAsFixed(2);
     final original = (_originalCents / 100).toStringAsFixed(2);
+    if (original == price) return '\$$price';
     return '\$$price (was \$$original)';
   }
 

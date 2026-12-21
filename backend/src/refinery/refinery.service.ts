@@ -14,6 +14,7 @@ import { NotificationService } from '../notifications/notification.service';
 import {
   REFINERY_DEFAULT_MIN_REVIEWS,
   REFINERY_MAX_CUSTOM_QUESTIONS,
+  REFINERY_MIN_COMMENT_CHARS,
   REFINERY_RATING_KEYS,
   REFINERY_RATING_QUESTIONS,
   REFINERY_REVIEW_REWARD_CENTS,
@@ -141,7 +142,7 @@ export class RefineryService {
   }
 
   // ---------------------------------------------------------------------------
-  // Artist submission ($4.99 Stripe Checkout)
+  // Artist submission ($12.99 Stripe Checkout)
   // ---------------------------------------------------------------------------
 
   /** Replace the artist's custom questions for a song (empty list clears them). */
@@ -196,6 +197,7 @@ export class RefineryService {
         in_refinery: true,
         refinery_submitted_at: new Date().toISOString(),
         refinery_review_count: 0,
+        refinery_min_reviews: REFINERY_DEFAULT_MIN_REVIEWS,
         updated_at: new Date().toISOString(),
       })
       .eq('id', songId);
@@ -232,7 +234,7 @@ export class RefineryService {
   ) {
     if (!isRefinerySubmissionFree()) {
       throw new BadRequestException(
-        'Adding a song to The Refinery requires the $4.99 submission fee. '
+        'Adding a song to The Refinery requires the $12.99 submission fee. '
           + 'Complete the in-app purchase on mobile, or checkout on the web.',
       );
     }
@@ -713,6 +715,13 @@ export class RefineryService {
       }
     }
 
+    const comment = (dto.comment ?? '').trim();
+    if (comment.length < REFINERY_MIN_COMMENT_CHARS) {
+      throw new BadRequestException(
+        `Write at least ${REFINERY_MIN_COMMENT_CHARS} characters about the song before this review can pay Yield.`,
+      );
+    }
+
     const insertPayload = {
       song_id: songId,
       reviewer_id: userId,
@@ -723,7 +732,7 @@ export class RefineryService {
       opening_ending_rating: dto.openingEndingRating,
       survey_responses: surveyResponses,
       custom_responses: customResponses,
-      comment: dto.comment ?? null,
+      comment,
     };
 
     const { data: inserted, error: insErr } = await supabase
@@ -740,7 +749,7 @@ export class RefineryService {
       throw new BadRequestException('Failed to submit review');
     }
 
-    // Credit reviewer's yield balance ($0.02 per review).
+    // Credit the reviewer's Yield after a complete review, including the note.
     try {
       const { data: yieldRow } = await supabase
         .from('prospector_yield')

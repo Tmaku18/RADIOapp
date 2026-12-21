@@ -22,7 +22,7 @@ import { SubmitReviewDto } from './dto/submit-review.dto';
 
 /**
  * The Refinery: paid in-depth song reviews.
- * - Artists submit songs ($4.99) with up to 10 custom questions.
+ * - Artists submit songs ($12.99) with up to 10 custom questions.
  * - Users sign up as Reviewers (auto-accepted) to answer surveys + earn rewards.
  * - Artists view real-time analytics on their songs in The Refinery.
  */
@@ -54,7 +54,7 @@ export class RefineryController {
   }
 
   // ---------------------------------------------------------------------------
-  // Artist submission ($4.99 Stripe Checkout)
+  // Artist submission ($12.99 Stripe Checkout)
   // ---------------------------------------------------------------------------
   @Post('songs/:id/submit')
   @UseGuards(RolesGuard)

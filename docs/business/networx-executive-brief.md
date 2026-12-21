@@ -35,12 +35,12 @@ Prices come from `backend/src/payments`, the subscription constants, and `iap-pr
 | **Pro-Networx** subscription | $9.99/mo ($4.99 first month on web) |
 | **Pro Bundle** (Pro-Radio + Pro-Networx) | $12.99/mo |
 | **Song and beat sales** | Artist sets the price on a fixed ladder: $0.99, $1.99, $2.99, $4.99, $9.99, $19.99, $29.99, $49.99. Artist balances pay out through Stripe Connect. |
-| **Refinery submission** | $4.99 per song (in-depth review, default floor of 100 reviews) |
+| **Refinery submission** | $12.99 per song (in-depth review, default floor of 25 reviews, $0.25 Yield per completed review) |
 | **Livestream tips** | $1.99, $4.99, $9.99, or $24.99 |
 
 **Beta switches (env):** `BETA_ALL_FREE` unlocks subscription features and free Refinery submissions; it defaults to off (paid). `PRO_NETWORX_MESSAGING_BETA_FREE` keeps Pro-Networx DMs free and defaults to on. Resumes and contact info stay subscription-gated.
 
-**No audio ads** on the live radio stream. Prospector **Yield** pays out from verified engagement ($0.10 per Refinery review) and redeems at $5, $10, or $25.
+**No audio ads** on the live radio stream. Prospector **Yield** pays out from verified engagement ($0.25 per Refinery review) and redeems at $5, $10, or $25.
 
 ---
 

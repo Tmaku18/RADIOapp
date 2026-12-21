@@ -89,7 +89,7 @@ These are different cohorts. Do not merge the names.
 | Cohort | What it is |
 |--------|------------|
 | **Founding 100** | Creator and merch cohort. Samurai Signal posters, limited merch run. Unchanged. |
-| **First 100 reviewers** | The Refinery review bench. People artists already respect (producers, respected listeners, scene voices). A paid Refinery submission is staffed toward at least 100 of them. |
+| **First 100 reviewers** | The Refinery review bench. People artists already respect (producers, respected listeners, scene voices). A new paid submission is staffed toward 25 reviews, not toward all 100 of them. |
 
 The Refinery is planned to become invite-only: entry by raffle or by referral, with seats opening in batches so Yield stays payable. Today reviewer signup is open to any signed-in user. Strategy: [`docs/business/badges-and-refinery-access.md`](business/badges-and-refinery-access.md).
 
@@ -101,7 +101,7 @@ Creators bring fans to NETWORX for owned relationships: artist pages, track purc
 
 Realization, not frustration: *I have been treating my music like content when I should have been treating it like a business.*
 
-Paywalls today: Pro-Radio ($4.99/mo), Pro-Networx ($9.99/mo; resumes and contact info, DMs free during beta), Pro Bundle ($12.99/mo), discovery placements, Refinery submissions ($4.99), and song and beat purchases.
+Paywalls today: Pro-Radio ($4.99/mo), Pro-Networx ($9.99/mo; resumes and contact info, DMs free during beta), Pro Bundle ($12.99/mo), discovery placements, Refinery submissions ($12.99), and song and beat purchases.
 
 ---
 

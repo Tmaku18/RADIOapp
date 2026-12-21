@@ -67,10 +67,10 @@ export const DEFAULT_IAP_PRODUCT_CATALOG: Record<string, IapCatalogEntry> = {
     type: 'pro_bundle_subscription',
     amountCents: 1299,
   },
-  /** One consumable per song submission to The Refinery ($4.99). */
+  /** One consumable per song submission to The Refinery ($12.99). */
   nwx_refinery_submission: {
     type: 'refinery_submission',
-    amountCents: 499,
+    amountCents: 1299,
   },
 };
 
