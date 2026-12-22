@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Points, PointMaterial } from '@react-three/drei';
 import * as THREE from 'three';
@@ -559,20 +559,57 @@ function SceneContents() {
 }
 
 export function ButterflyHeroScene({ onReady }: { onReady?: () => void } = {}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [running, setRunning] = useState(true);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+
+    let visible = true;
+    let paused = false;
+    const sync = () => setRunning(visible && !paused);
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry?.isIntersecting ?? true;
+        sync();
+      },
+      { rootMargin: '120px' },
+    );
+    observer.observe(el);
+
+    const host = window as Window & {
+      __nwxSetHeroPaused?: (paused: boolean) => void;
+    };
+    host.__nwxSetHeroPaused = (next) => {
+      paused = next;
+      sync();
+    };
+
+    return () => {
+      observer.disconnect();
+      delete host.__nwxSetHeroPaused;
+    };
+  }, []);
+
   return (
-    <Canvas
-      dpr={[1, 1.8]}
-      camera={{ position: [0, 0.2, 6.4], fov: 45 }}
-      gl={{ antialias: true, alpha: true }}
-      style={{ position: 'absolute', inset: 0 }}
-      onCreated={() => {
-        if (!onReady) return;
-        // GL context is up; wait two paints so the first frame is on screen
-        // before consumers (the mobile WebView embed) hide their fallback.
-        requestAnimationFrame(() => requestAnimationFrame(onReady));
-      }}
-    >
-      <SceneContents />
-    </Canvas>
+    <div ref={wrapRef} style={{ position: 'absolute', inset: 0 }}>
+      <Canvas
+        dpr={[1, 1.25]}
+        frameloop={running ? 'always' : 'never'}
+        camera={{ position: [0, 0.2, 6.4], fov: 45 }}
+        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        style={{ position: 'absolute', inset: 0 }}
+        onCreated={() => {
+          if (!onReady) return;
+          // GL context is up; wait two paints so the first frame is on screen
+          // before consumers (the mobile WebView embed) hide their fallback.
+          requestAnimationFrame(() => requestAnimationFrame(onReady));
+        }}
+      >
+        <SceneContents />
+      </Canvas>
+    </div>
   );
 }

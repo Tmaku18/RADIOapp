@@ -12,19 +12,24 @@ export function CyberBackdrop() {
 
   useEffect(() => {
     let raf = 0;
+    let last = -1;
     const tick = () => {
       const b = bassRef?.current ?? 0;
       const i = Math.min(1, b * 1.6);
-      if (cyanBlobRef.current) {
-        cyanBlobRef.current.style.opacity = `${0.55 + i * 0.45}`;
-        cyanBlobRef.current.style.transform = `translate3d(0,0,0) scale(${1 + i * 0.18})`;
-      }
-      if (pinkBlobRef.current) {
-        pinkBlobRef.current.style.opacity = `${0.55 + i * 0.4}`;
-        pinkBlobRef.current.style.transform = `translate3d(0,0,0) scale(${1 + i * 0.15})`;
-      }
-      if (yellowBlobRef.current) {
-        yellowBlobRef.current.style.opacity = `${0.4 + i * 0.45}`;
+      // Idle frames used to rewrite the same styles 60 times a second.
+      if (Math.abs(i - last) >= 0.02) {
+        last = i;
+        if (cyanBlobRef.current) {
+          cyanBlobRef.current.style.opacity = `${0.55 + i * 0.45}`;
+          cyanBlobRef.current.style.transform = `translate3d(0,0,0) scale(${1 + i * 0.18})`;
+        }
+        if (pinkBlobRef.current) {
+          pinkBlobRef.current.style.opacity = `${0.55 + i * 0.4}`;
+          pinkBlobRef.current.style.transform = `translate3d(0,0,0) scale(${1 + i * 0.15})`;
+        }
+        if (yellowBlobRef.current) {
+          yellowBlobRef.current.style.opacity = `${0.4 + i * 0.45}`;
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -38,15 +43,27 @@ export function CyberBackdrop() {
       <div className="absolute inset-0 bg-gradient-radial-dim" />
       <div
         ref={cyanBlobRef}
-        className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full bg-cyan-500/10 blur-[120px] will-change-transform"
+        className="absolute -top-40 -left-40 h-[600px] w-[600px] rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(34, 211, 238, 0.16) 0%, rgba(34, 211, 238, 0) 70%)',
+        }}
       />
       <div
         ref={pinkBlobRef}
-        className="absolute top-1/3 -right-40 w-[600px] h-[600px] rounded-full bg-pink-500/10 blur-[140px] will-change-transform"
+        className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(236, 72, 153, 0.14) 0%, rgba(236, 72, 153, 0) 70%)',
+        }}
       />
       <div
         ref={yellowBlobRef}
-        className="absolute bottom-0 left-1/3 w-[500px] h-[500px] rounded-full bg-yellow-500/5 blur-[120px]"
+        className="absolute bottom-0 left-1/3 h-[500px] w-[500px] rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(234, 179, 8, 0.1) 0%, rgba(234, 179, 8, 0) 70%)',
+        }}
       />
     </div>
   );

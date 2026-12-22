@@ -48,6 +48,13 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* Sticky homepage header. A live backdrop blur re-filters the page on every
+   scroll frame, which is what knocks the homepage off 60fps. */
+[data-dimension] .homepage-chrome {
+  background: rgba(8, 8, 10, 0.94);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 /* Player, bottom bar, and the Pro-Networx top bar share this.
    A step clearer than the old glass so the page shows through. */
 [data-dimension] .chrome-bar,
@@ -347,6 +354,11 @@
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.8) inset,
     0 8px 32px rgba(15, 23, 42, 0.04);
+}
+
+.light [data-dimension] .homepage-chrome {
+  background: rgba(241, 245, 249, 0.96);
+  border-bottom-color: rgba(14, 116, 144, 0.16);
 }
 
 .light [data-dimension] .glass-strong,

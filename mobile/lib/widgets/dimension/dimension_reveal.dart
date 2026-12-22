@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
-/// Web: [Reveal] — fade + slide + blur when scrolled into view.
+/// Web: [Reveal] — fade + slide when scrolled into view.
+/// Blur is omitted: animating it while the page scrolls drops frames.
 class DimensionReveal extends StatefulWidget {
   const DimensionReveal({
     super.key,
@@ -26,7 +26,6 @@ class DimensionReveal extends StatefulWidget {
 class _DimensionRevealState extends State<DimensionReveal> {
   final GlobalKey _key = GlobalKey();
   bool _revealed = false;
-  int _visibilityChecks = 0;
 
   @override
   void initState() {
@@ -36,20 +35,6 @@ class _DimensionRevealState extends State<DimensionReveal> {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkVisibility());
-    _scheduleVisibilityBurst();
-  }
-
-  void _scheduleVisibilityBurst() {
-    void tick(Duration _) {
-      if (!mounted || _revealed) return;
-      _checkVisibility();
-      _visibilityChecks += 1;
-      if (_visibilityChecks < 120) {
-        SchedulerBinding.instance.scheduleFrameCallback(tick);
-      }
-    }
-
-    SchedulerBinding.instance.scheduleFrameCallback(tick);
   }
 
   bool _isInViewport() {
@@ -102,11 +87,6 @@ class _DimensionRevealState extends State<DimensionReveal> {
             end: 0,
             duration: widget.duration,
             curve: const Cubic(0.22, 1, 0.36, 1),
-          )
-          .blur(
-            begin: const Offset(10, 10),
-            end: Offset.zero,
-            duration: widget.duration,
           ),
     );
   }

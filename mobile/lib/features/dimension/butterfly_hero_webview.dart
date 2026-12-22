@@ -15,6 +15,7 @@ class ButterflyHeroWebView extends StatefulWidget {
     this.onReady,
     this.onFailed,
     this.onStatus,
+    this.paused = false,
   });
 
   /// Fired once the embed page has loaded and is rendering.
@@ -26,6 +27,10 @@ class ButterflyHeroWebView extends StatefulWidget {
   /// Diagnostic status updates (mirrors the on-screen debug badge).
   final void Function(String status)? onStatus;
 
+  /// Stops the WebGL loop while the homepage is scrolling, so the scroll
+  /// itself can stay on the display refresh rate.
+  final bool paused;
+
   @override
   State<ButterflyHeroWebView> createState() => _ButterflyHeroWebViewState();
 }
@@ -33,11 +38,32 @@ class ButterflyHeroWebView extends StatefulWidget {
 class _ButterflyHeroWebViewState extends State<ButterflyHeroWebView> {
   bool _notified = false;
   Timer? _loadStopFallback;
+  InAppWebViewController? _controller;
 
   String get _embedUrl {
     final origin = (env('API_BASE_URL') ?? 'https://www.networxradio.com')
         .replaceAll(RegExp(r'/+$'), '');
     return '$origin/embed/butterfly';
+  }
+
+  @override
+  void didUpdateWidget(covariant ButterflyHeroWebView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paused != widget.paused) {
+      unawaited(_applyPaused());
+    }
+  }
+
+  Future<void> _applyPaused() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final paused = widget.paused ? 'true' : 'false';
+    try {
+      await controller.evaluateJavascript(
+        source:
+            'window.__nwxSetHeroPaused && window.__nwxSetHeroPaused($paused);',
+      );
+    } catch (_) {}
   }
 
   @override
@@ -83,6 +109,7 @@ class _ButterflyHeroWebViewState extends State<ButterflyHeroWebView> {
         useShouldOverrideUrlLoading: false,
       ),
       onWebViewCreated: (controller) {
+        _controller = controller;
         // The embed page calls this when the Three.js canvas has painted its
         // first frames (or when WebGL context creation fails). This is the
         // authoritative signal — no guessing with timers.
@@ -109,6 +136,7 @@ class _ButterflyHeroWebViewState extends State<ButterflyHeroWebView> {
         _loadStopFallback = Timer(const Duration(seconds: 4), () {
           if (mounted) _ready('frames-assumed');
         });
+        unawaited(_applyPaused());
       },
       onReceivedError: (controller, request, error) {
         if (request.isForMainFrame ?? true) {

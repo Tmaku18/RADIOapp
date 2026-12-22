@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
-import { CyberBackdrop, SmoothScroll } from '@/components/dimension';
+import { CyberBackdrop } from '@/components/dimension';
 import { BassPulseLogo } from '@/components/dimension/BassPulseLogo';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -41,10 +41,9 @@ export default function MarketingLayout({
       data-dimension
       className="relative min-h-screen flex flex-col bg-[var(--dim-bg-base)] text-[var(--dim-text-primary)] font-outfit overflow-x-clip"
     >
-      <SmoothScroll />
       <CyberBackdrop />
 
-      <header className="relative z-20 border-b border-white/10 glass-strong dimension-chrome">
+      <header className="relative z-20 border-b border-white/10 dimension-chrome homepage-chrome">
         <nav className="w-full px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center gap-4 h-20">
             <Link href="/" className="flex items-center shrink-0 gap-3 self-stretch">

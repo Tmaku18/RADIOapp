@@ -30,12 +30,8 @@ export function Reveal({
   return (
     <MotionTag
       ref={ref}
-      initial={{ opacity: 0, y, filter: 'blur(10px)' }}
-      animate={
-        inView
-          ? { opacity: 1, y: 0, filter: 'blur(0px)' }
-          : { opacity: 0, y, filter: 'blur(10px)' }
-      }
+      initial={{ opacity: 0, y }}
+      animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y }}
       transition={{
         duration,
         delay,
